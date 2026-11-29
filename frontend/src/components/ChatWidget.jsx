@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 
-// ดึงค่า VITE_BACKEND_URL หากไม่พบให้ใช้ Fallback เป็น URL บน Vercel โดยตรง
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
 
 export default function ChatWidget() {
@@ -16,7 +15,6 @@ export default function ChatWidget() {
 
   const messagesEndRef = useRef(null);
 
-  // เลื่อนหน้าต่างแชตลงล่างสุดอัตโนมัติเมื่อมีข้อความใหม่
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -34,8 +32,8 @@ export default function ChatWidget() {
     const userMessage = input.trim();
     setInput('');
 
-    // แสดงข้อความของผู้ใช้ทันที
-    setMessages((prev) => [...prev, { sender: 'user', text: userMessage }]);
+    const updatedMessages = [...messages, { sender: 'user', text: userMessage }];
+    setMessages(updatedMessages);
     setIsLoading(true);
 
     try {
@@ -44,7 +42,13 @@ export default function ChatWidget() {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message: userMessage })
+        body: JSON.stringify({ 
+          message: userMessage,
+          history: updatedMessages.map(msg => ({
+            role: msg.sender === 'user' ? 'user' : 'model',
+            content: msg.text
+          }))
+        })
       });
 
       const data = await response.json();
@@ -70,7 +74,6 @@ export default function ChatWidget() {
 
   return (
     <div style={{ position: 'fixed', bottom: '20px', right: '20px', zIndex: 9999 }}>
-      {/* ปุ่มเปิด/ปิด แชต */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
@@ -89,7 +92,6 @@ export default function ChatWidget() {
         </button>
       )}
 
-      {/* หน้าต่างแชต */}
       {isOpen && (
         <div
           style={{
@@ -104,7 +106,6 @@ export default function ChatWidget() {
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)'
           }}
         >
-          {/* ส่วนหัว (Header) */}
           <div
             style={{
               padding: '14px 16px',
@@ -132,7 +133,6 @@ export default function ChatWidget() {
             </button>
           </div>
 
-          {/* รายการข้อความ (Messages List) */}
           <div
             style={{
               flex: 1,
@@ -176,7 +176,6 @@ export default function ChatWidget() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* ฟอร์มกรอกข้อความส่ง */}
           <form
             onSubmit={handleSendMessage}
             style={{

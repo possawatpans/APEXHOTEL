@@ -1,16 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
 import ChatWidget from './components/ChatWidget';
+import AuthModal from './components/AuthModal';
 import './App.css';
 
 export default function App() {
   const [roomTypes, setRoomTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedRoom, setSelectedRoom] = useState(null);
+  
+  // สถานะผู้ใช้และ Modal
+  const [user, setUser] = useState(null);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const dropdownRef = useRef(null);
 
-  // ดึงข้อมูลประเภทห้องพักจาก Supabase
   useEffect(() => {
+    // เช็ค User ปัจจุบัน
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
+
+    // ฟังการเปลี่ยนแปลงสถานะล็อกอิน
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    // ปิดเมนูโปรไฟล์เมื่อคลิกข้างนอก
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowProfileMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+
     fetchRoomTypes();
+
+    return () => {
+      subscription.unsubscribe();
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
   async function fetchRoomTypes() {
@@ -21,7 +50,6 @@ export default function App() {
       setRoomTypes(data || []);
     } catch (err) {
       console.error('Error fetching room types:', err.message);
-      // ตัวอย่าง Mockup Data สำหรับกรณีทดสอบ UI ก่อนใส่ข้อมูลใน DB
       setRoomTypes([
         {
           id: 1,
@@ -37,7 +65,7 @@ export default function App() {
           description: 'วิลล่าหรูส่วนตัวพร้อมสระว่ายน้ำอินฟินิตี้ส่วนตัว ตกแต่งด้วยเฟอร์นิเจอร์นำเข้าสไตล์คลาสสิกร่วมสมัย',
           price_per_night: 28000,
           capacity: 4,
-          image_url: 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1200&q=80'
+          image_url: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1200&q=80'
         },
         {
           id: 3,
@@ -45,12 +73,17 @@ export default function App() {
           description: 'สัมผัสการพักผ่อนอันเงียบสงบ ตอบโจทย์การเดินทางทั้งพักผ่อนและธุรกิจ ด้วยเตียงระดับ Premium King Size',
           price_per_night: 9500,
           capacity: 2,
-          image_url: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=80'
+          image_url: 'https://images.unsplash.com/photo-1591088398332-8a7791972843?auto=format&fit=crop&w=1200&q=80'
         }
       ]);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    setShowProfileMenu(false);
   }
 
   return (
@@ -68,7 +101,38 @@ export default function App() {
             <a href="#amenities">Experiences</a>
             <a href="#contact">Contact</a>
           </nav>
-          <button className="btn-gold-outline">Reserve Now</button>
+
+          <div className="nav-auth-section" ref={dropdownRef}>
+            {user ? (
+              <div className="profile-menu-container">
+                <button 
+                  className="btn-gold-outline profile-btn"
+                  onClick={() => setShowProfileMenu(!showProfileMenu)}
+                >
+                  👤 {user.email.split('@')[0]}
+                </button>
+
+                {showProfileMenu && (
+                  <div className="profile-dropdown">
+                    <div className="dropdown-header">
+                      <span className="dropdown-email">{user.email}</span>
+                    </div>
+                    <hr className="dropdown-divider" />
+                    <button className="dropdown-item" onClick={() => { alert('ไปหน้าประวัติการจอง'); setShowProfileMenu(false); }}>
+                      📅 ประวัติการจองของฉัน
+                    </button>
+                    <button className="dropdown-item logout" onClick={handleLogout}>
+                      🚪 ออกจากระบบ
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button className="btn-gold-outline" onClick={() => setIsAuthOpen(true)}>
+                Sign In / Register
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -82,7 +146,6 @@ export default function App() {
             เปิดประสบการณ์พักผ่อนระดับเวิลด์คลาส ท่ามกลางบรรยากาศเหนือกาลเวลาและการบริการระดับพรีเมียม
           </p>
 
-          {/* Quick Search Bar */}
           <div className="search-bar">
             <div className="search-field">
               <label>CHECK-IN</label>
@@ -133,7 +196,15 @@ export default function App() {
                     <button className="btn-room-details" onClick={() => setSelectedRoom(room)}>
                       View Details
                     </button>
-                    <button className="btn-gold-fill">Book This Suite</button>
+                    <button className="btn-gold-fill" onClick={() => {
+                      if (!user) {
+                        setIsAuthOpen(true);
+                      } else {
+                        alert(`จองห้อง ${room.name} สำเร็จ!`);
+                      }
+                    }}>
+                      Book This Suite
+                    </button>
                   </div>
                 </div>
               </div>
@@ -179,6 +250,9 @@ export default function App() {
           <p>© 2026 APEX HOTEL & RESORT. ALL RIGHTS RESERVED.</p>
         </div>
       </footer>
+
+      {/* Auth Modal Popup */}
+      <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
 
       {/* AI Chat Bot Floating Component */}
       <ChatWidget />
