@@ -1,6 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { supabase } from '../supabaseClient';
 
+// ดึงค่า VITE_BACKEND_URL หากไม่พบให้ใช้ Fallback เป็น URL บน Vercel โดยตรง
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
+
+const getSid = () => {
+  try {
+    let id = localStorage.getItem('apex_chat_sid');
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem('apex_chat_sid', id); }
+    return id;
+  } catch { return null; }
+};
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -15,6 +25,7 @@ export default function ChatWidget() {
 
   const messagesEndRef = useRef(null);
 
+  // เลื่อนหน้าต่างแชตลงล่างสุดอัตโนมัติเมื่อมีข้อความใหม่
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -32,23 +43,18 @@ export default function ChatWidget() {
     const userMessage = input.trim();
     setInput('');
 
-    const updatedMessages = [...messages, { sender: 'user', text: userMessage }];
-    setMessages(updatedMessages);
+    // แสดงข้อความของผู้ใช้ทันที
+    setMessages((prev) => [...prev, { sender: 'user', text: userMessage }]);
     setIsLoading(true);
 
     try {
+      const { data: auth } = await supabase.auth.getSession();
       const response = await fetch(`${BACKEND_URL}/api/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ 
-          message: userMessage,
-          history: updatedMessages.map(msg => ({
-            role: msg.sender === 'user' ? 'user' : 'model',
-            content: msg.text
-          }))
-        })
+        body: JSON.stringify({ message: userMessage, sessionId: getSid(), userEmail: auth.session?.user?.email ?? null })
       });
 
       const data = await response.json();
@@ -74,6 +80,7 @@ export default function ChatWidget() {
 
   return (
     <div style={{ position: 'fixed', bottom: '20px', right: '20px', zIndex: 9999 }}>
+      {/* ปุ่มเปิด/ปิด แชต */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
@@ -92,6 +99,7 @@ export default function ChatWidget() {
         </button>
       )}
 
+      {/* หน้าต่างแชต */}
       {isOpen && (
         <div
           style={{
@@ -106,6 +114,7 @@ export default function ChatWidget() {
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)'
           }}
         >
+          {/* ส่วนหัว (Header) */}
           <div
             style={{
               padding: '14px 16px',
@@ -133,6 +142,7 @@ export default function ChatWidget() {
             </button>
           </div>
 
+          {/* รายการข้อความ (Messages List) */}
           <div
             style={{
               flex: 1,
@@ -176,6 +186,7 @@ export default function ChatWidget() {
             <div ref={messagesEndRef} />
           </div>
 
+          {/* ฟอร์มกรอกข้อความส่ง */}
           <form
             onSubmit={handleSendMessage}
             style={{

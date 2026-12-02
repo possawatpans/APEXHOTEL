@@ -1,0 +1,76 @@
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from './supabaseClient';
+
+// session: undefined = กำลังโหลด, null = ยังไม่ล็อกอิน | isAdmin: null = กำลังตรวจสอบ
+export function useAuth() {
+  const [session, setSession] = useState(undefined);
+  const [isAdmin, setIsAdmin] = useState(null);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
+    if (session === undefined) return;
+    if (!session) { setIsAdmin(false); return; }
+    setIsAdmin(null);
+    supabase.rpc('is_admin').then(({ data }) => setIsAdmin(data === true));
+  }, [session?.user?.id]); // eslint-disable-line
+  return { session, isAdmin };
+}
+
+export function AuthForm({ onDone }) {
+  const [mode, setMode] = useState('login');
+  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  const submit = async (e) => {
+    e.preventDefault(); setErr(''); setMsg(''); setBusy(true);
+    const res = mode === 'login'
+      ? await supabase.auth.signInWithPassword({ email: f.email, password: f.password })
+      : await supabase.auth.signUp({ email: f.email, password: f.password, options: { data: { full_name: f.name } } });
+    setBusy(false);
+    if (res.error) return setErr(res.error.message);
+    if (mode === 'register' && !res.data.session) return setMsg('สมัครสำเร็จ — กรุณากดลิงก์ยืนยันในอีเมล แล้วกลับมาเข้าสู่ระบบ');
+    onDone?.();
+  };
+
+  return (
+    <form className="auth-f" onSubmit={submit}>
+      <div className="tabs">
+        <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Sign in</button>
+        <button type="button" className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Register</button>
+      </div>
+      {mode === 'register' && <label className="fld"><span>FULL NAME</span><input required value={f.name} onChange={set('name')} /></label>}
+      <label className="fld"><span>EMAIL</span><input type="email" required value={f.email} onChange={set('email')} /></label>
+      <label className="fld"><span>PASSWORD</span><input type="password" required minLength={6} value={f.password} onChange={set('password')} /></label>
+      {err && <p className="ad-err">{err}</p>}
+      {msg && <p className="auth-ok">{msg}</p>}
+      <button className="btn fill" disabled={busy}>{busy ? '…' : mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}</button>
+    </form>
+  );
+}
+
+// ครอบหน้าที่เฉพาะแอดมิน: ยังไม่ล็อกอิน -> ฟอร์มล็อกอิน | ไม่ใช่แอดมิน -> แจ้งไม่มีสิทธิ์
+export function AdminGate({ children }) {
+  const { session, isAdmin } = useAuth();
+  if (session === undefined || (session && isAdmin === null)) return <div className="ad-center muted">Loading…</div>;
+  if (!session) return (
+    <div className="ad-center"><div className="panel ad-login">
+      <div className="brand"><b>APEX</b><small>CONCIERGE CONSOLE</small></div>
+      <AuthForm /><Link to="/" className="muted ad-back">← กลับหน้าเว็บ</Link>
+    </div></div>
+  );
+  if (!isAdmin) return (
+    <div className="ad-center"><div className="panel ad-login">
+      <p>บัญชี <b>{session.user.email}</b> ไม่มีสิทธิ์เข้าหน้านี้</p>
+      <button className="btn ghost" onClick={() => supabase.auth.signOut()}>SIGN OUT</button>
+      <Link to="/" className="muted ad-back">← กลับหน้าเว็บ</Link>
+    </div></div>
+  );
+  return typeof children === 'function' ? children(session) : children;
+}
