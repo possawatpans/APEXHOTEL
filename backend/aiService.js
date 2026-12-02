@@ -8,6 +8,7 @@ const ai = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
 
+// history = ข้อความก่อนหน้า (ไม่รวมข้อความล่าสุด) รูปแบบ { role: 'user' | 'assistant', content: '...' }
 export async function chatWithHotelAI(userPrompt, history = []) {
   try {
     if (!ai) {
@@ -26,24 +27,30 @@ export async function chatWithHotelAI(userPrompt, history = []) {
 - พูดคุยตอบคำถามเป็นกันเอง สั้นกระชับ และเป็นธรรมชาติ
 - ห้ามพูดคำว่า "สวัสดีค่ะ", "ยินดีต้อนรับสู่ APEX" หรือทักทายซ้ำซากอีกเด็ดขาดในทุกข้อความ ยกเว้นข้อความแรกสุด
 - ตอบตามคำถามล่าสุดที่ลูกค้าพิมพ์มาเท่านั้น ห้ามเปลี่ยนเรื่องหรือยัดเยียดข้อมูลห้องพักถ้าไม่ได้ถาม
+- ใช้บริบทจากบทสนทนาก่อนหน้าในการตอบเสมอ
 ข้อมูลห้องพัก (อ้างอิงเฉพาะเมื่อถามถึง):
 ${JSON.stringify(roomTypes, null, 2)}`;
 
     const modelName = process.env.LLM_MODEL || 'gemini-2.5-flash';
 
-    // แปลง history ทั้งหมด (ยกเว้นข้อความล่าสุดที่กำลังจะส่ง)
-    const previousHistory = history.length > 1 ? history.slice(0, -1) : [];
-    const formattedHistory = previousHistory.map((msg) => ({
-      role: msg.role === 'user' ? 'user' : 'model',
-      parts: [{ text: msg.content }]
-    }));
+    // แปลง history และกรองให้ถูกต้อง
+    let formattedHistory = (Array.isArray(history) ? history : [])
+      .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+      .map((m) => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: m.content }],
+      }))
+      .slice(-20); // จำกัดแค่ 20 ข้อความล่าสุด
+
+    // Gemini ต้องการให้ history ขึ้นต้นด้วย user
+    while (formattedHistory.length && formattedHistory[0].role !== 'user') {
+      formattedHistory.shift();
+    }
 
     const chat = ai.chats.create({
       model: modelName,
-      config: {
-        systemInstruction: systemInstruction,
-      },
-      history: formattedHistory
+      config: { systemInstruction },
+      history: formattedHistory,
     });
 
     const result = await chat.sendMessage({ message: userPrompt });

@@ -10,20 +10,22 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// เพิ่ม Route หน้าแรกเพื่อยิง Test บน Vercel
+// Route หน้าแรกเพื่อยิง Test บน Vercel
 app.get('/', (req, res) => {
   res.send('APEX Hotel Backend API is running!');
 });
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message, userEmail } = req.body;
+    const { message, userEmail, history } = req.body;
     if (!message) return res.status(400).json({ error: 'กรุณาระบุข้อความ' });
 
-    const reply = await chatWithHotelAI(message);
+    const reply = await chatWithHotelAI(message, Array.isArray(history) ? history : []);
 
     // บันทึกบทสนทนาลง chat_logs (ต้อง await เพราะบน Vercel ฟังก์ชันจะหยุดทันทีหลังตอบกลับ)
-    if (supabase) {
+    if (!supabase) {
+      console.error('chat_logs skipped: supabase client is null (check SUPABASE_URL / SUPABASE_KEY env)');
+    } else {
       const { error } = await supabase.from('chat_logs').insert({
         user_email: userEmail || 'guest',
         question: message,
@@ -34,6 +36,7 @@ app.post('/api/chat', async (req, res) => {
 
     res.json({ success: true, reply });
   } catch (err) {
+    console.error('/api/chat error:', err);
     res.status(500).json({ error: err.message });
   }
 });

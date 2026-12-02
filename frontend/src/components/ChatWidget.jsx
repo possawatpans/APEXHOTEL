@@ -12,15 +12,15 @@ const getSid = () => {
   } catch { return null; }
 };
 
+const GREETING = 'สวัสดีครับ APEX AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก หรือบริการของโรงแรมได้เลยครับ';
+const ERROR_TEXT = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้';
+
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState([
-    {
-      sender: 'ai',
-      text: 'สวัสดีครับ APEX AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก หรือบริการของโรงแรมได้เลยครับ'
-    }
+    { sender: 'ai', text: GREETING, skipHistory: true }
   ]);
 
   const messagesEndRef = useRef(null);
@@ -43,6 +43,15 @@ export default function ChatWidget() {
     const userMessage = input.trim();
     setInput('');
 
+    // สร้าง history จากข้อความก่อนหน้า (ไม่รวมคำทักทายและข้อความ error)
+    const history = messages
+      .filter((m) => !m.skipHistory)
+      .slice(-20)
+      .map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text,
+      }));
+
     // แสดงข้อความของผู้ใช้ทันที
     setMessages((prev) => [...prev, { sender: 'user', text: userMessage }]);
     setIsLoading(true);
@@ -54,7 +63,12 @@ export default function ChatWidget() {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message: userMessage, sessionId: getSid(), userEmail: auth.session?.user?.email ?? null })
+        body: JSON.stringify({
+          message: userMessage,
+          history,
+          sessionId: getSid(),
+          userEmail: auth.session?.user?.email ?? null
+        })
       });
 
       const data = await response.json();
@@ -64,14 +78,14 @@ export default function ChatWidget() {
       } else {
         setMessages((prev) => [
           ...prev,
-          { sender: 'ai', text: 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้' }
+          { sender: 'ai', text: ERROR_TEXT, skipHistory: true }
         ]);
       }
     } catch (error) {
       console.error('Chat API Error:', error);
       setMessages((prev) => [
         ...prev,
-        { sender: 'ai', text: 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้' }
+        { sender: 'ai', text: ERROR_TEXT, skipHistory: true }
       ]);
     } finally {
       setIsLoading(false);
