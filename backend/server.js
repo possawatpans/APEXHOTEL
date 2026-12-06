@@ -3,13 +3,29 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { chatWithHotelAI } from './aiService.js';
 import { sendOtpEmail, sendWelcomeEmail } from './emailService.js';
+import { createClient } from '@supabase/supabase-js';
 import { supabase } from './db.js';
+import { askAdminAI } from './adminAI.js';
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// ตรวจตัวตนจาก Bearer token (ไม่เชื่ออีเมลที่ client ส่งมาในเนื้อหา เพราะใครก็ปลอมได้)
+async function verifyUser(req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token || !supabase) return { email: 'guest', isAdmin: false };
+  const { data } = await supabase.auth.getUser(token);
+  const email = data?.user?.email;
+  if (!email) return { email: 'guest', isAdmin: false };
+  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false },
+  });
+  const { data: ok } = await db.rpc('is_admin'); // ฟังก์ชันจาก supabase_setup.sql (เช็คอีเมลใน admin_emails)
+  return { email, isAdmin: ok === true };
+}
 
 app.get('/', (req, res) => {
   res.send('APEX Hotel Backend API is running!');
@@ -18,18 +34,20 @@ app.get('/', (req, res) => {
 // 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message, userEmail, history } = req.body;
+    const { message, history } = req.body;
     if (!message) return res.status(400).json({ error: 'กรุณาระบุข้อความ' });
 
+    const who = await verifyUser(req);
     const { reply, generatedSql } = await chatWithHotelAI(
       message,
       Array.isArray(history) ? history : [],
-      userEmail || 'guest'
+      who.email,
+      who.isAdmin
     );
 
     if (supabase) {
       const { error } = await supabase.from('chat_logs').insert({
-        user_email: userEmail || 'guest',
+        user_email: who.email,
         question: message,
         generated_sql: generatedSql,
         ai_answer: reply,
@@ -71,6 +89,18 @@ app.post('/api/send-welcome', async (req, res) => {
   } catch (err) {
     console.error('/api/send-welcome error:', err);
     res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
+  }
+});
+
+// AI ผู้ช่วยข้อมูลในหน้า /admin (แท็บที่ 3) — ต้องแนบ Bearer token ของแอดมิน
+app.post('/api/admin/ask', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const { question } = req.body;
+    if (!token || !question) return res.status(400).json({ error: 'ข้อมูลไม่ครบ' });
+    res.json(await askAdminAI(token, question));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
