@@ -5,20 +5,7 @@ import { AdminGate } from './Auth';
 import './TableEditor.css';
 
 const PAGE = 50;
-// ใช้เมื่อยังไม่ได้รัน supabase_editor.sql (ระบบจะเดาคอลัมน์จากข้อมูลแถวแรกแทน)
-const KNOWN = ['car_bookings', 'categories', 'chat_logs', 'customers', 'menu_items', 'order_details', 'payments', 'promotions', 'reviews', 'room_bookings', 'room_service_orders', 'room_types', 'rooms', 'staff', 'tour_bookings', 'tour_guides', 'tour_packages'];
-const KNOWN_VIEWS = ['view_all_reviews', 'view_available_rooms', 'view_room_bookings', 'view_tour_bookings'];
-
-const kindOf = (t) => /^(smallint|integer|bigint|numeric|decimal|real|double)/.test(t) ? 'number' : /^boolean/.test(t) ? 'bool' : t === 'date' ? 'date' : /^timestamp/.test(t) ? 'datetime' : /^jsonb?$/.test(t) ? 'json' : 'text';
-const pad = (n) => String(n).padStart(2, '0');
-const toLocal = (v) => { const d = new Date(v); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const coerce = (k, v) => { if (v === '' || v == null) return null; if (k === 'number') return Number(v); if (k === 'datetime') return new Date(v).toISOString(); if (k === 'json') return JSON.parse(v); return v; };
-const asText = (k, v) => (v == null ? '' : k === 'datetime' ? toLocal(v) : typeof v === 'object' ? JSON.stringify(v) : String(v));
-const inferCols = (row) => Object.entries(row).map(([name, v], i) => ({
-  name, nullable: true, has_default: true, generated: false, pk: i === 0,
-  type: typeof v === 'number' ? 'numeric' : typeof v === 'boolean' ? 'boolean' : typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? 'timestamp with time zone' : typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? 'date' : v && typeof v === 'object' ? 'jsonb' : 'text',
-}));
-const inputType = (k) => ({ number: 'number', date: 'date', datetime: 'datetime-local' }[k] || 'text');
+import { KNOWN, KNOWN_VIEWS, kindOf, coerce, asText, inferCols, inputType } from './dbtools';
 
 export default function TableEditor() {
   return <AdminGate><Editor /></AdminGate>;

@@ -61,13 +61,14 @@ export default function ChatWidget() {
       const response = await fetch(`${BACKEND_URL}/api/chat`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(auth.session ? { Authorization: `Bearer ${auth.session.access_token}` } : {})
         },
         body: JSON.stringify({
           message: userMessage,
           history,
           sessionId: getSid(),
-          userEmail: auth.session?.user?.email ?? null
+          userEmail: auth.session?.user?.email ?? 'guest'
         })
       });
 
