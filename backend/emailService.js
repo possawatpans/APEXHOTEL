@@ -28,3 +28,21 @@ export async function sendOtpEmail(toEmail, otpCode) {
 
   await transporter.sendMail(mailOptions);
 }
+
+export async function sendWelcomeEmail(toEmail, customerName) {
+  const mailOptions = {
+    from: `"APEX Hotel & Resort" <${process.env.EMAIL_USER}>`,
+    to: toEmail,
+    subject: 'ยินดีต้อนรับสู่ APEX Hotel & Resort',
+    html: `
+      <div style="font-family: sans-serif; padding: 24px; background: #14171f; color: #ffffff; border-radius: 8px; border: 1px solid #c5a880;">
+        <h2 style="color: #c5a880; margin-top: 0;">APEX Hotel & Resort</h2>
+        <p>สวัสดีคุณ <strong>${customerName || 'ลูกค้าคนพิเศษ'}</strong>,</p>
+        <p>ขอบคุณที่สมัครสมาชิกกับเรา บัญชีของคุณพร้อมใช้งานสำหรับจองห้องพัก แพ็กเกจทัวร์ และบริการรถรับส่งแล้ว</p>
+        <p style="color: #9ca3af; font-size: 13px; margin-top: 24px;">Beyond Ordinary • Bangkok</p>
+      </div>
+    `,
+  };
+
+  await transporter.sendMail(mailOptions);
+}
