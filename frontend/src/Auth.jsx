@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
+
 // session: undefined = กำลังโหลด, null = ยังไม่ล็อกอิน | isAdmin: null = กำลังตรวจสอบ
 export function useAuth() {
   const [session, setSession] = useState(undefined);
@@ -39,11 +41,10 @@ export function AuthForm({ onDone }) {
       return setErr(res.error.message);
     }
 
-    // หากเป็นการสมัครสมาชิกใหม่ ให้ยิง API ไปที่ Backend เพื่อส่งอีเมลต้อนรับ
+    // ยิง API ไปที่ Backend เพื่อส่งอีเมลต้อนรับทันทีที่สมัครสำเร็จ
     if (mode === 'register') {
       try {
-        const backendUrl = import.meta.env.VITE_API_URL || '';
-        await fetch(`${backendUrl}/api/send-welcome`, {
+        await fetch(`${BACKEND_URL}/api/send-welcome`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: f.email, name: f.name }),
