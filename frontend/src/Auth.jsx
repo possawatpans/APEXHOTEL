@@ -33,8 +33,27 @@ export function AuthForm({ onDone }) {
     const res = mode === 'login'
       ? await supabase.auth.signInWithPassword({ email: f.email, password: f.password })
       : await supabase.auth.signUp({ email: f.email, password: f.password, options: { data: { full_name: f.name } } });
+
+    if (res.error) {
+      setBusy(false);
+      return setErr(res.error.message);
+    }
+
+    // หากเป็นการสมัครสมาชิกใหม่ ให้ยิง API ไปที่ Backend เพื่อส่งอีเมลต้อนรับ
+    if (mode === 'register') {
+      try {
+        const backendUrl = import.meta.env.VITE_API_URL || '';
+        await fetch(`${backendUrl}/api/send-welcome`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: f.email, name: f.name }),
+        });
+      } catch (mailErr) {
+        console.error('Failed to trigger welcome email:', mailErr);
+      }
+    }
+
     setBusy(false);
-    if (res.error) return setErr(res.error.message);
     if (mode === 'register' && !res.data.session) return setMsg('สมัครสำเร็จ — กรุณากดลิงก์ยืนยันในอีเมล แล้วกลับมาเข้าสู่ระบบ');
     onDone?.();
   };
