@@ -62,7 +62,16 @@ function BookingModal({ room, stay, user, token, onClose, onDone }) {
     try {
       const r = await fetch(`${BACKEND_URL}/api/send-booking-confirmation`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ booking_id: data.booking_id }),
+        body: JSON.stringify({
+          booking_id: data.booking_id,
+          guest_name: f.name,
+          room_name: room.name,
+          room_number: data.room_number,
+          check_in: f.in,
+          check_out: f.out,
+          nights: data.nights,
+          total: data.total,
+        }),
       });
       if (!r.ok) mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)';
     } catch { mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)'; }
