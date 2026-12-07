@@ -6,11 +6,8 @@ import ChatWidget from './components/ChatWidget';
 import './App.css';
 
 const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
-const FALLBACK = [
-  { id: 1, name: 'Presidential Ocean Suite', description: 'ห้องสวีทวิวทะเล panoramic 180 องศา อ่างอาบน้ำหินอ่อน และบัตเลอร์ส่วนตัว 24 ชั่วโมง', price_per_night: 18500, capacity: 2, image_url: img('1582719478250-c89cae4dc85b') },
-  { id: 2, name: 'Grand Royal Villa', description: 'วิลล่าส่วนตัวพร้อมสระอินฟินิตี้ ตกแต่งด้วยเฟอร์นิเจอร์นำเข้าสไตล์คลาสสิกร่วมสมัย', price_per_night: 28000, capacity: 4, image_url: img('1618773928121-c32242e63f39') },
-  { id: 3, name: 'Executive Deluxe Room', description: 'ความสงบเงียบสำหรับทั้งพักผ่อนและธุรกิจ ด้วยเตียง Premium King Size', price_per_night: 9500, capacity: 2, image_url: img('1590490360182-c33d57733427') },
-];
+// room_types ในฐานข้อมูลไม่มีคอลัมน์รูปภาพ จึงหมุนใช้รูปชุดนี้แทน — ชื่อ/ราคา/รายละเอียดห้องมาจาก Supabase เท่านั้น
+const IMAGES = [img('1582719478250-c89cae4dc85b'), img('1618773928121-c32242e63f39'), img('1590490360182-c33d57733427')];
 const CARS = [
   { id: 'phantom', name: 'Rolls-Royce Phantom', tag: 'THE SIGNATURE', seats: 3, rate: 12000, note: 'ไอคอนแห่งความเงียบสงบ พร้อม Starlight Headliner' },
   { id: 'maybach', name: 'Mercedes-Maybach S680', tag: 'EXECUTIVE', seats: 3, rate: 8500, note: 'เบาะ Executive ปรับนอนได้ พร้อมแชมเปญเย็น' },
@@ -26,7 +23,7 @@ const norm = (r, i) => ({
   description: r.description ?? r.detail ?? '',
   price_per_night: Number(r.price_per_night ?? r.price ?? r.base_price ?? r.rate ?? 0),
   capacity: Number(r.max_capacity ?? r.capacity ?? r.max_guests ?? r.max_occupancy ?? 2),
-  image_url: r.image_url ?? r.image ?? r.photo_url ?? FALLBACK[i % FALLBACK.length].image_url,
+  image_url: r.image_url ?? r.image ?? r.photo_url ?? IMAGES[i % IMAGES.length],
 });
 const today = new Date().toISOString().slice(0, 10);
 const nights = (a, b) => (a && b ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 864e5)) : 0);
@@ -177,6 +174,7 @@ function Dining({ session, onAuth, onDone }) {
 
 export default function App() {
   const [rooms, setRooms] = useState([]);
+  const [roomsErr, setRoomsErr] = useState('');
   const [solid, setSolid] = useState(false);
   const [stay, setStay] = useState({ in: '', out: '', guests: 2 });
   const [booking, setBooking] = useState(null);
@@ -186,8 +184,8 @@ export default function App() {
 
   useEffect(() => {
     supabase.from('room_types').select('*')
-      .then(({ data, error }) => setRooms(!error && data?.length ? data.map(norm) : FALLBACK))
-      .catch(() => setRooms(FALLBACK));
+      .then(({ data, error }) => { if (error) setRoomsErr(error.message); setRooms((data || []).map(norm)); })
+      .catch((e) => setRoomsErr(e.message));
     const onScroll = () => setSolid(window.scrollY > 60);
     window.addEventListener('scroll', onScroll);
     return () => window.removeEventListener('scroll', onScroll);
@@ -239,7 +237,8 @@ export default function App() {
       <section id="suites" className="sec">
         <Head eyebrow="ACCOMMODATIONS" title="Suites &" em="Sanctuaries" />
         <div className="rooms">
-          {shown.length === 0 && <p className="muted">ไม่มีห้องที่รองรับ {stay.guests} ท่าน — ลองลดจำนวนผู้เข้าพัก</p>}
+          {roomsErr && <p className="ad-err">โหลดข้อมูลห้องพักไม่สำเร็จ: {roomsErr}</p>}
+          {rooms.length > 0 && shown.length === 0 && <p className="muted">ไม่มีห้องที่รองรับ {stay.guests} ท่าน — ลองลดจำนวนผู้เข้าพัก</p>}
           {shown.map((r) => (
             <article key={r.id} className="room rv" onClick={() => (session ? setBooking(r) : setAuthOpen(true))}>
               <div className="room-img" style={{ backgroundImage: `url(${r.image_url})` }} />
@@ -275,4 +274,3 @@ export default function App() {
     </div>
   );
 }
-  
