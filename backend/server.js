@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { chatWithHotelAI } from './aiService.js';
-import { sendOtpEmail, sendWelcomeEmail } from './emailService.js';
+import { sendOtpEmail, sendWelcomeEmail, sendBookingConfirmationEmail } from './emailService.js';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from './db.js';
 import { askAdminAI } from './adminAI.js';
@@ -28,7 +28,7 @@ async function verifyUser(req) {
 }
 
 app.get('/', (req, res) => {
-  res.send('APEX Hotel Backend API is running!');
+  res.send('DEL LUNA HOTEL Backend API is running!');
 });
 
 // 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
@@ -88,6 +88,35 @@ app.post('/api/send-welcome', async (req, res) => {
     res.json({ success: true, message: 'ส่งอีเมลต้อนรับสำเร็จ' });
   } catch (err) {
     console.error('/api/send-welcome error:', err);
+    res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
+  }
+});
+
+// 4. ส่งอีเมลยืนยันการจองห้องพัก
+app.post('/api/send-booking-confirmation', async (req, res) => {
+  try {
+    const who = await verifyUser(req);
+    const targetEmail = who.email !== 'guest' ? who.email : req.body.email;
+    const { booking_id, guest_name, room_name, room_number, check_in, check_out, nights, total } = req.body;
+
+    if (!targetEmail || !booking_id) {
+      return res.status(400).json({ error: 'ข้อมูลการจองไม่ครบถ้วน' });
+    }
+
+    await sendBookingConfirmationEmail(targetEmail, {
+      booking_id,
+      guest_name,
+      room_name,
+      room_number,
+      check_in,
+      check_out,
+      nights,
+      total,
+    });
+
+    res.json({ success: true, message: 'ส่งอีเมลยืนยันการจองสำเร็จ' });
+  } catch (err) {
+    console.error('/api/send-booking-confirmation error:', err);
     res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
   }
 });
