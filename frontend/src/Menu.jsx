@@ -83,7 +83,7 @@ export default function Menu() {
     <div className="app menu-page">
       <header className={`nav ${solid ? 'solid' : ''}`}>
         <Link to="/" className="brand"><b>DEL LUNA</b><small>HOTEL</small></Link>
-        <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถทัวร์</a><Link to="/menu" className="cur">สั่งอาหาร</Link></nav>
+        <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu" className="cur">สั่งอาหาร</Link></nav>
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session

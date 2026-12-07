@@ -49,16 +49,18 @@ export default function Profile() {
   };
 
   const load = useCallback(async () => {
-    const [main, carRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings')]);
+    const [main, carRes, tourRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings'), supabase.rpc('get_my_tour_bookings')]);
     // แยก error ของห้อง/รถ เพื่อไม่ให้ฝั่งหนึ่งพังแล้วอีกฝั่งหายไปด้วย
     const errs = [];
     if (main.error) errs.push(`ห้องพัก: ${main.error.message}`);
-    if (carRes.error) errs.push(`รถทัวร์: ${carRes.error.message}`);
+    if (carRes.error) errs.push(`รถ: ${carRes.error.message}`);
+    if (tourRes.error) errs.push(`ทัวร์: ${tourRes.error.message}`);
     setLoadErr(errs.join(' | '));
     setData({
       profile: main.data?.profile || null,
       rooms: main.data?.rooms || [],
       cars: carRes.data || [],
+      tours: tourRes.data || [],
     });
   }, []);
 
@@ -67,7 +69,7 @@ export default function Profile() {
 
   const cancel = async (kind, id) => {
     setBusy(`${kind}:${id}`); setMsg({ t: '', ok: true });
-    const { error } = await supabase.rpc(kind === 'room' ? 'cancel_my_room_booking' : 'cancel_my_car_booking', { p_booking_id: id });
+    const { error } = await supabase.rpc({ room: 'cancel_my_room_booking', car: 'cancel_my_car_booking', tour: 'cancel_my_tour_booking' }[kind], { p_booking_id: id });
     setBusy(''); setAsk(null);
     if (error) return setMsg({ t: error.message, ok: false });
     setMsg({ t: `ยกเลิกการจอง #${id} เรียบร้อยแล้ว`, ok: true });
@@ -88,7 +90,7 @@ export default function Profile() {
   const nav = (
     <header className="nav solid">
       <Link to="/" className="brand"><b>DEL LUNA</b><small>HOTEL</small></Link>
-      <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
+      <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
       <div className="nav-r">
         {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
         {session && <><Avatar user={session.user} to="/profile" /><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>}
@@ -107,9 +109,9 @@ export default function Profile() {
     </div>
   );
 
-  const rooms = data?.rooms || [], cars = data?.cars || [];
+  const rooms = data?.rooms || [], cars = data?.cars || [], tours = data?.tours || [];
   const p = data?.profile;
-  const list = tab === 'rooms' ? rooms : cars;
+  const list = tab === 'rooms' ? rooms : tab === 'cars' ? cars : tours;
 
   return (
     <div className="app profile-page">
@@ -134,14 +136,15 @@ export default function Profile() {
 
         <div className="tabs pf-tabs">
           <button className={tab === 'rooms' ? 'on' : ''} onClick={() => setTab('rooms')}>การจองห้องพัก ({rooms.length})</button>
-          <button className={tab === 'cars' ? 'on' : ''} onClick={() => setTab('cars')}>การจองรถทัวร์ ({cars.length})</button>
+          <button className={tab === 'cars' ? 'on' : ''} onClick={() => setTab('cars')}>การจองรถ ({cars.length})</button>
+          <button className={tab === 'tours' ? 'on' : ''} onClick={() => setTab('tours')}>การจองทัวร์ ({tours.length})</button>
         </div>
 
         {msg.t && <p className={msg.ok ? 'auth-ok' : 'ad-err'}>{msg.t}</p>}
         {loadErr && <p className="ad-err">โหลดข้อมูลไม่สำเร็จ: {loadErr}</p>}
         {data === null && <p className="muted">กำลังโหลดการจอง…</p>}
         {data && !list.length && !loadErr && (
-          <p className="muted">ยังไม่มีการจอง{tab === 'rooms' ? 'ห้องพัก' : 'รถทัวร์'} — <Link to="/" className="pf-link">{tab === 'rooms' ? 'เลือกห้องพัก' : 'จองรถทัวร์'}</Link></p>
+          <p className="muted">ยังไม่มีการจอง{tab === 'rooms' ? 'ห้องพัก' : tab === 'cars' ? 'รถ' : 'ทัวร์'} — <a href={tab === 'rooms' ? '/#suites' : tab === 'cars' ? '/#chauffeur' : '/#tours'} className="pf-link">{tab === 'rooms' ? 'เลือกห้องพัก' : tab === 'cars' ? 'จองรถ' : 'เลือกแพ็กเกจทัวร์'}</a></p>
         )}
 
         <div className="pf-list">
@@ -168,6 +171,19 @@ export default function Profile() {
                 <div><small>ยอดรวม</small><p className="gold">{thb(b.total)}</p></div>
               </div>
               <div className="pf-foot"><span />{b.can_cancel && <Cancel kind="car" id={b.booking_id} />}</div>
+            </article>
+          ))}
+          {tab === 'tours' && tours.map((b) => (
+            <article key={b.booking_id} className={`pf-item ${b.can_cancel ? '' : 'past'}`}>
+              <div className="pf-top"><h3>{b.package_name} <i>· {b.destination}</i></h3><Badge s={b.status} /></div>
+              <div className="pf-grid">
+                <div><small>รหัสการจอง</small><p>#{b.booking_id}</p></div>
+                <div><small>วันที่เดินทาง</small><p>{dShort(b.tour_date)}</p></div>
+                <div><small>ระยะเวลา</small><p>{b.duration_hours} ชม.</p></div>
+                <div><small>ไกด์</small><p>{b.guide_name || '-'}</p></div>
+                <div><small>ยอดรวม</small><p className="gold">{thb(b.total)}</p></div>
+              </div>
+              <div className="pf-foot"><span />{b.can_cancel && <Cancel kind="tour" id={b.booking_id} />}</div>
             </article>
           ))}
         </div>

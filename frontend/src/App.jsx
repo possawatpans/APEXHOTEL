@@ -124,7 +124,7 @@ function Chauffeur({ session, onAuth, onDone }) {
   };
   return (
     <section id="chauffeur" className="sec">
-      <Head eyebrow="02 · จองรถทัวร์" title="Arrive in" em="Absolute Silence" />
+      <Head eyebrow="02 · จองรถ" title="Arrive in" em="Absolute Silence" />
       <div className="split">
         <div className="cars rv">
           {carsErr && <p className="ad-err">โหลดข้อมูลรถไม่สำเร็จ: {carsErr}</p>}
@@ -140,7 +140,63 @@ function Chauffeur({ session, onAuth, onDone }) {
           <Field label="จำนวนวันที่เช่า" type="number" min="1" max="30" required value={days} onChange={(e) => setDays(e.target.value)} />
           <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
           {err && <p className="ad-err">{err}</p>}
-          <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถทัวร์' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
+          <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถ' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+function Tours({ session, onAuth, onDone }) {
+  const [pkgs, setPkgs] = useState([]);
+  const [pkgsErr, setPkgsErr] = useState('');
+  const [pkg, setPkg] = useState(null);
+  const [date, setDate] = useState('');
+  const [guests, setGuests] = useState(1);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // โหลดแพ็กเกจทัวร์ผ่าน get_tour_packages() (ดูไฟล์ book_tour.sql)
+  useEffect(() => {
+    supabase.rpc('get_tour_packages').then(({ data, error }) => {
+      if (error) { setPkgsErr(error.message); return; }
+      setPkgsErr(''); setPkgs(data || []); setPkg((data || [])[0] || null);
+    });
+  }, []);
+
+  const max = pkg?.max_capacity || 1;
+  const g = Math.min(max, Math.max(1, Math.floor(+guests || 0)));
+  const total = pkg ? Number(pkg.price) * g : 0;
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!session) return onAuth();
+    if (!pkg) return;
+    setBusy(true); setErr('');
+    const { data, error } = await supabase.rpc('book_tour', { p_package_id: pkg.package_id, p_tour_date: date, p_guests: g });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    onDone(`จองทัวร์สำเร็จ #${data.booking_id} — ${pkg.package_name}, ${g} ท่าน · ${thb(data.total ?? total)}${data.guide_name ? ` · ไกด์ ${data.guide_name}` : ''}`);
+  };
+  return (
+    <section id="tours" className="sec">
+      <Head eyebrow="03 · จองทัวร์" title="Journeys," em="Guided by Locals" />
+      <div className="split">
+        <div className="cars scroll rv">
+          {pkgsErr && <p className="ad-err">โหลดข้อมูลทัวร์ไม่สำเร็จ: {pkgsErr}</p>}
+          {!pkgsErr && pkgs.length === 0 && <p className="muted">ขณะนี้ยังไม่มีแพ็กเกจทัวร์</p>}
+          {pkgs.map((p) => (
+            <button type="button" key={p.package_id} className={`car ${pkg?.package_id === p.package_id ? 'on' : ''}`} onClick={() => { setPkg(p); setGuests(1); }}>
+              <small>{p.destination} · {p.duration_hours} ชั่วโมง</small><h3>{p.package_name}</h3>
+              <span>สูงสุด {p.max_capacity} ท่าน · {thb(p.price)} / ท่าน</span>
+            </button>
+          ))}
+        </div>
+        <form className="panel rv" onSubmit={submit}>
+          <Field label="วันที่เดินทาง" type="date" min={today} required value={date} onChange={(e) => setDate(e.target.value)} />
+          <Field label={`จำนวนผู้เดินทาง (สูงสุด ${max})`} type="number" min="1" max={max} required value={guests} onChange={(e) => setGuests(e.target.value)} />
+          <div className="sum"><span>{pkg ? `${pkg.package_name} × ${g} ท่าน` : 'เลือกแพ็กเกจ'}</span><b>{thb(total)}</b></div>
+          {err && <p className="ad-err">{err}</p>}
+          <button className="btn fill" disabled={busy || !pkg}>{busy ? '…' : session ? 'จองทัวร์' : 'เข้าสู่ระบบเพื่อจองทัวร์'}</button>
         </form>
       </div>
     </section>
@@ -150,7 +206,7 @@ function Chauffeur({ session, onAuth, onDone }) {
 function DiningTeaser() {
   return (
     <section id="dining" className="sec dark">
-      <Head eyebrow="03 · สั่งอาหารถึงห้อง" title="The Menu," em="Served to Your Door" />
+      <Head eyebrow="04 · สั่งอาหารถึงห้อง" title="The Menu," em="Served to Your Door" />
       <div className="menu-teaser rv">
         <p>รูมเซอร์วิสตลอด 24 ชั่วโมง — อาหารเช้า จานหลัก ซุป สลัด เครื่องดื่ม ของหวาน และเมนูสำหรับเด็ก</p>
         <Link to="/menu" className="btn fill">ดูเมนูทั้งหมดและสั่งอาหาร →</Link>
@@ -202,7 +258,7 @@ export default function App() {
     <div className="app">
       <header className={`nav ${solid ? 'solid' : ''}`}>
         <a href="#top" className="brand"><b>DEL LUNA</b><small>HOTEL</small></a>
-        <nav><a href="#suites">จองห้อง</a><a href="#chauffeur">จองรถทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
+        <nav><a href="#suites">จองห้อง</a><a href="#chauffeur">จองรถ</a><a href="#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
@@ -231,8 +287,9 @@ export default function App() {
 
       <section className="quick">
         <a href="#suites" className="qa rv"><span>01</span><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก ยืนยันได้ทันที</p><i>→</i></a>
-        <a href="#chauffeur" className="qa rv"><span>02</span><h3>จองรถทัวร์</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
-        <Link to="/menu" className="qa rv"><span>03</span><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
+        <a href="#chauffeur" className="qa rv"><span>02</span><h3>จองรถ</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
+        <a href="#tours" className="qa rv"><span>03</span><h3>จองทัวร์</h3><p>แพ็กเกจเที่ยวพร้อมไกด์ท้องถิ่น เลือกวันได้เอง</p><i>→</i></a>
+        <Link to="/menu" className="qa rv"><span>04</span><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
       </section>
 
       <div className="marquee"><div>{Array(4).fill('PRIVATE BUTLER 24/7 ✦ CHAUFFEUR ✦ IN-ROOM DINING ✦ ROYAL SPA ✦ YACHT CHARTER ✦ ').join('')}</div></div>
@@ -257,6 +314,7 @@ export default function App() {
       </section>
 
       <Chauffeur session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
+      <Tours session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
       <DiningTeaser />
 
       <section id="experiences" className="sec">
