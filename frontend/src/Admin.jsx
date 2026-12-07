@@ -38,7 +38,7 @@ export function Panel({ session }) {
   return (
     <div className="pn">
       <header className="pn-nav">
-        <div className="brand"><b>APEX</b><small>CONCIERGE CONSOLE</small></div>
+        <div className="brand"><b>DEL LUNA</b><small>CONCIERGE CONSOLE</small></div>
         <nav className="pn-tabs">{T('data', 'จัดการข้อมูล (ทุกตาราง)')}{T('reports', 'รายงานสรุป (Views)')}{T('ai', 'AI ผู้ช่วยข้อมูล')}</nav>
         <div className="pn-user">
           <span className="muted pn-mail">{session.user.email}</span>
@@ -48,7 +48,7 @@ export function Panel({ session }) {
         </div>
       </header>
       <section className="pn-hero">
-        <span className="eyebrow">APEX HOTEL & RESORT</span>
+        <span className="eyebrow">DEL LUNA HOTEL</span>
         <h1>Hotel & Tour <em>Management</em></h1>
         <p>ระบบบริหารจัดการห้องพักและการท่องเที่ยวระดับองค์กร</p>
       </section>

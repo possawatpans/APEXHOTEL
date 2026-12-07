@@ -12,7 +12,7 @@ const getSid = () => {
   } catch { return null; }
 };
 
-const GREETING = 'สวัสดีครับ APEX AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก หรือบริการของโรงแรมได้เลยครับ';
+const GREETING = 'สวัสดีครับ Del Luna AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก หรือบริการของโรงแรมได้เลยครับ';
 const ERROR_TEXT = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้';
 
 export default function ChatWidget() {
@@ -110,7 +110,7 @@ export default function ChatWidget() {
             boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
           }}
         >
-          💬 APEX Assistant
+          💬 Del Luna Assistant
         </button>
       )}
 
@@ -142,7 +142,7 @@ export default function ChatWidget() {
               fontWeight: 'bold'
             }}
           >
-            <span>APEX Hotel AI</span>
+            <span>Del Luna Hotel AI</span>
             <button
               onClick={() => setIsOpen(false)}
               style={{

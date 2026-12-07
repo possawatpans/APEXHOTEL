@@ -157,7 +157,7 @@ function Editor() {
   return (
     <div className="ad">
       <header className="ad-top">
-        <div className="brand"><b>APEX</b><small>TABLE DATA EDITOR</small></div>
+        <div className="brand"><b>DEL LUNA</b><small>TABLE DATA EDITOR</small></div>
         <div className="ad-user">
           <Link to="/admin" className="btn ghost">DASHBOARD</Link><Link to="/" className="btn ghost">VIEW SITE</Link>
           <button className="btn ghost" onClick={() => supabase.auth.signOut()}>SIGN OUT</button>

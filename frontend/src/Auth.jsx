@@ -62,15 +62,15 @@ export function AuthForm({ onDone }) {
   return (
     <form className="auth-f" onSubmit={submit}>
       <div className="tabs">
-        <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Sign in</button>
-        <button type="button" className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Register</button>
+        <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>เข้าสู่ระบบ</button>
+        <button type="button" className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>สมัครสมาชิก</button>
       </div>
-      {mode === 'register' && <label className="fld"><span>FULL NAME</span><input required value={f.name} onChange={set('name')} /></label>}
-      <label className="fld"><span>EMAIL</span><input type="email" required value={f.email} onChange={set('email')} /></label>
-      <label className="fld"><span>PASSWORD</span><input type="password" required minLength={6} value={f.password} onChange={set('password')} /></label>
+      {mode === 'register' && <label className="fld"><span>ชื่อ-นามสกุล</span><input required value={f.name} onChange={set('name')} /></label>}
+      <label className="fld"><span>อีเมล</span><input type="email" required value={f.email} onChange={set('email')} /></label>
+      <label className="fld"><span>รหัสผ่าน</span><input type="password" required minLength={6} value={f.password} onChange={set('password')} /></label>
       {err && <p className="ad-err">{err}</p>}
       {msg && <p className="auth-ok">{msg}</p>}
-      <button className="btn fill" disabled={busy}>{busy ? '…' : mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}</button>
+      <button className="btn fill" disabled={busy}>{busy ? '…' : mode === 'login' ? 'เข้าสู่ระบบ' : 'สร้างบัญชี'}</button>
     </form>
   );
 }
@@ -81,7 +81,7 @@ export function AdminGate({ children }) {
   if (session === undefined || (session && isAdmin === null)) return <div className="ad-center muted">Loading…</div>;
   if (!session) return (
     <div className="ad-center"><div className="panel ad-login">
-      <div className="brand"><b>APEX</b><small>CONCIERGE CONSOLE</small></div>
+      <div className="brand"><b>DEL LUNA</b><small>CONCIERGE CONSOLE</small></div>
       <AuthForm /><Link to="/" className="muted ad-back">← กลับหน้าเว็บ</Link>
     </div></div>
   );

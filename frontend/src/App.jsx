@@ -48,20 +48,20 @@ function BookingModal({ room, stay, user, onClose, onDone }) {
     const { data, error } = await supabase.rpc('book_room', { p_room_type_id: room.id, p_check_in: f.in, p_check_out: f.out, p_name: f.name, p_phone: f.phone });
     setBusy(false);
     if (error) return setErr(error.message);
-    onDone(`Reservation #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}`);
+    onDone(`จองห้องสำเร็จ #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}`);
   };
   return (
     <Modal onClose={onClose}>
       <div className="m-img" style={{ backgroundImage: `url(${room.image_url})` }}><b>{room.name}</b></div>
       <form className="m-form" onSubmit={submit}>
-        <span className="eyebrow">RESERVE YOUR SUITE</span>
-        <Field label="GUEST NAME" required value={f.name} onChange={set('name')} />
-        <Field label="PHONE" required value={f.phone} onChange={set('phone')} />
-        <div className="two"><Field label="CHECK-IN" type="date" min={today} required value={f.in} onChange={set('in')} />
-          <Field label="CHECK-OUT" type="date" min={f.in || today} required value={f.out} onChange={set('out')} /></div>
+        <span className="eyebrow">จองห้องพัก</span>
+        <Field label="ชื่อผู้เข้าพัก" required value={f.name} onChange={set('name')} />
+        <Field label="เบอร์โทรศัพท์" required value={f.phone} onChange={set('phone')} />
+        <div className="two"><Field label="เช็คอิน" type="date" min={today} required value={f.in} onChange={set('in')} />
+          <Field label="เช็คเอาท์" type="date" min={f.in || today} required value={f.out} onChange={set('out')} /></div>
         <div className="sum"><span>{n ? `${n} คืน × ${thb(room.price_per_night)}` : 'เลือกวันที่เข้าพัก'}</span><b>{thb(total)}</b></div>
         {err && <p className="ad-err">{err}</p>}
-        <button className="btn fill" disabled={!n || busy}>{busy ? '…' : 'CONFIRM RESERVATION'}</button>
+        <button className="btn fill" disabled={!n || busy}>{busy ? '…' : 'ยืนยันการจองห้อง'}</button>
       </form>
     </Modal>
   );
@@ -81,92 +81,42 @@ function Chauffeur({ session, onAuth, onDone }) {
     const { data, error } = await supabase.rpc('book_car', { p_car: car.name, p_pickup: t.from, p_destination: t.to, p_pickup_at: new Date(`${t.date}T${t.time}`).toISOString(), p_hours: +t.hours });
     setBusy(false);
     if (error) return setErr(error.message);
-    onDone(`Chauffeur #${data.booking_id} — ${car.name}, ${t.date} ${t.time} · ${thb(data.total)}`);
+    onDone(`จองรถทัวร์สำเร็จ #${data.booking_id} — ${car.name}, ${t.date} ${t.time} · ${thb(data.total)}`);
   };
   return (
     <section id="chauffeur" className="sec">
-      <Head eyebrow="PRIVATE CHAUFFEUR" title="Arrive in" em="Absolute Silence" />
+      <Head eyebrow="02 · จองรถทัวร์" title="Arrive in" em="Absolute Silence" />
       <div className="split">
         <div className="cars rv">
           {CARS.map((c) => (
             <button key={c.id} className={`car ${car.id === c.id ? 'on' : ''}`} onClick={() => setCar(c)}>
               <small>{c.tag}</small><h3>{c.name}</h3><p>{c.note}</p>
-              <span>{c.seats} SEATS · {thb(c.rate)} / HR</span>
+              <span>{c.seats} ที่นั่ง · {thb(c.rate)} / ชม.</span>
             </button>
           ))}
         </div>
         <form className="panel rv" onSubmit={submit}>
-          <Field label="PICK-UP" required placeholder="โรงแรม / สนามบิน" value={t.from} onChange={set('from')} />
-          <Field label="DESTINATION" required value={t.to} onChange={set('to')} />
-          <div className="two"><Field label="DATE" type="date" min={today} required value={t.date} onChange={set('date')} />
-            <Field label="TIME" type="time" required value={t.time} onChange={set('time')} /></div>
-          <Field label="HOURS (MIN. 2)" type="number" min="2" max="24" value={t.hours} onChange={set('hours')} />
+          <Field label="จุดรับ" required placeholder="โรงแรม / สนามบิน" value={t.from} onChange={set('from')} />
+          <Field label="จุดหมาย" required value={t.to} onChange={set('to')} />
+          <div className="two"><Field label="วันที่" type="date" min={today} required value={t.date} onChange={set('date')} />
+            <Field label="เวลา" type="time" required value={t.time} onChange={set('time')} /></div>
+          <Field label="จำนวนชั่วโมง (ขั้นต่ำ 2)" type="number" min="2" max="24" value={t.hours} onChange={set('hours')} />
           <div className="sum"><span>{car.name}</span><b>{thb(total)}</b></div>
           {err && <p className="ad-err">{err}</p>}
-          <button className="btn fill" disabled={busy}>{busy ? '…' : session ? 'RESERVE CHAUFFEUR' : 'SIGN IN TO RESERVE'}</button>
+          <button className="btn fill" disabled={busy}>{busy ? '…' : session ? 'จองรถทัวร์' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
         </form>
       </div>
     </section>
   );
 }
 
-function Dining({ session, onAuth, onDone }) {
-  const [menu, setMenu] = useState(null);
-  const [cat, setCat] = useState('');
-  const [cart, setCart] = useState({});
-  const [room, setRoom] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    supabase.from('menu_items').select('menu_id, item_name, price, is_available, categories(category_name)').order('menu_id')
-      .then(({ data }) => {
-        const g = {};
-        (data || []).filter((m) => m.is_available !== false).forEach((m) => { const c = m.categories?.category_name || 'Menu'; (g[c] = g[c] || []).push(m); });
-        setMenu(g); setCat(Object.keys(g)[0] || '');
-      })
-      .catch(() => setMenu({}));
-  }, []);
-
-  const all = Object.values(menu || {}).flat();
-  const lines = all.filter((m) => cart[m.menu_id]);
-  const total = lines.reduce((s, m) => s + m.price * cart[m.menu_id], 0);
-  const add = (id, d) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] || 0) + d) }));
-  const order = async (e) => {
-    e.preventDefault();
-    if (!session) return onAuth();
-    setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('place_room_service', { p_room_number: room.trim(), p_items: lines.map((m) => ({ menu_id: m.menu_id, qty: cart[m.menu_id] })) });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    setCart({});
-    onDone(`Room Service #${data.order_id} — ห้อง ${room} · ${thb(data.total)} · เสิร์ฟภายใน 25 นาที`);
-    setRoom('');
-  };
+function DiningTeaser() {
   return (
     <section id="dining" className="sec dark">
-      <Head eyebrow="IN-ROOM DINING" title="The Menu," em="Served to Your Door" />
-      <div className="split dine">
-        <div className="rv">
-          {menu === null && <p className="muted">Loading menu…</p>}
-          {menu && !all.length && <p className="muted">ยังไม่มีเมนูในระบบ</p>}
-          <div className="tabs">{Object.keys(menu || {}).map((k) => <button key={k} className={k === cat ? 'on' : ''} onClick={() => setCat(k)}>{k}</button>)}</div>
-          {(menu?.[cat] || []).map((m) => (
-            <div className="dish" key={m.menu_id}>
-              <div><h4>{m.item_name}<s /><b>{thb(m.price)}</b></h4></div>
-              <div className="qty"><button onClick={() => add(m.menu_id, -1)}>−</button><span>{cart[m.menu_id] || 0}</span><button onClick={() => add(m.menu_id, 1)}>+</button></div>
-            </div>
-          ))}
-        </div>
-        <form className="panel sticky rv" onSubmit={order}>
-          <span className="eyebrow">YOUR ORDER</span>
-          {lines.length === 0 && <p className="muted">ยังไม่มีรายการ — เลือกเมนูจากด้านซ้าย</p>}
-          {lines.map((m) => <div className="line" key={m.menu_id}><span>{cart[m.menu_id]} × {m.item_name}</span><b>{thb(m.price * cart[m.menu_id])}</b></div>)}
-          <Field label="ROOM NUMBER" required placeholder="เช่น 101" value={room} onChange={(e) => setRoom(e.target.value)} />
-          <div className="sum"><span>Total</span><b>{thb(total)}</b></div>
-          {err && <p className="ad-err">{err}</p>}
-          <button className="btn fill" disabled={!total || busy}>{busy ? '…' : session ? 'PLACE ORDER' : 'SIGN IN TO ORDER'}</button>
-        </form>
+      <Head eyebrow="03 · สั่งอาหารถึงห้อง" title="The Menu," em="Served to Your Door" />
+      <div className="menu-teaser rv">
+        <p>รูมเซอร์วิสตลอด 24 ชั่วโมง — อาหารเช้า จานหลัก ซุป สลัด เครื่องดื่ม ของหวาน และเมนูสำหรับเด็ก</p>
+        <Link to="/menu" className="btn fill">ดูเมนูทั้งหมดและสั่งอาหาร →</Link>
       </div>
     </section>
   );
@@ -203,14 +153,13 @@ export default function App() {
   return (
     <div className="app">
       <header className={`nav ${solid ? 'solid' : ''}`}>
-        <a href="#top" className="brand"><b>APEX</b><small>HOTEL & RESORT</small></a>
-        <nav><a href="#suites">Suites</a><a href="#chauffeur">Chauffeur</a><a href="#dining">Dining</a><a href="#experiences">Experiences</a></nav>
+        <a href="#top" className="brand"><b>DEL LUNA</b><small>HOTEL</small></a>
+        <nav><a href="#suites">จองห้อง</a><a href="#chauffeur">จองรถทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
         <div className="nav-r">
-          {isAdmin && <Link to="/admin" className="btn ghost">ADMIN</Link>}
+          {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
-            ? <><span className="me">{session.user.email}</span><button className="btn ghost" onClick={() => supabase.auth.signOut()}>SIGN OUT</button></>
-            : <button className="btn ghost" onClick={() => setAuthOpen(true)}>SIGN IN</button>}
-          <a href="#suites" className="btn fill">RESERVE</a>
+            ? <><span className="me">{session.user.email}</span><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
+            : <button className="btn ghost" onClick={() => setAuthOpen(true)}>เข้าสู่ระบบ</button>}
         </div>
       </header>
 
@@ -222,20 +171,26 @@ export default function App() {
           <p>ที่ซึ่งทุกรายละเอียดถูกรังสรรค์เพื่อคุณเพียงหนึ่งเดียว</p>
         </div>
         <div className="bar">
-          <Field label="CHECK-IN" type="date" min={today} value={stay.in} onChange={(e) => setStay({ ...stay, in: e.target.value })} />
-          <Field label="CHECK-OUT" type="date" min={stay.in || today} value={stay.out} onChange={(e) => setStay({ ...stay, out: e.target.value })} />
-          <label className="fld"><span>GUESTS</span>
+          <Field label="เช็คอิน" type="date" min={today} value={stay.in} onChange={(e) => setStay({ ...stay, in: e.target.value })} />
+          <Field label="เช็คเอาท์" type="date" min={stay.in || today} value={stay.out} onChange={(e) => setStay({ ...stay, out: e.target.value })} />
+          <label className="fld"><span>จำนวนผู้เข้าพัก</span>
             <select value={stay.guests} onChange={(e) => setStay({ ...stay, guests: +e.target.value })}>
-              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} Guest{n > 1 && 's'}</option>)}
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} ท่าน</option>)}
             </select></label>
-          <a href="#suites" className="btn fill">CHECK AVAILABILITY</a>
+          <a href="#suites" className="btn fill">ตรวจสอบห้องว่าง</a>
         </div>
+      </section>
+
+      <section className="quick">
+        <a href="#suites" className="qa rv"><span>01</span><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก ยืนยันได้ทันที</p><i>→</i></a>
+        <a href="#chauffeur" className="qa rv"><span>02</span><h3>จองรถทัวร์</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
+        <Link to="/menu" className="qa rv"><span>03</span><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
       </section>
 
       <div className="marquee"><div>{Array(4).fill('PRIVATE BUTLER 24/7 ✦ CHAUFFEUR ✦ IN-ROOM DINING ✦ ROYAL SPA ✦ YACHT CHARTER ✦ ').join('')}</div></div>
 
       <section id="suites" className="sec">
-        <Head eyebrow="ACCOMMODATIONS" title="Suites &" em="Sanctuaries" />
+        <Head eyebrow="01 · จองห้องพัก" title="Suites &" em="Sanctuaries" />
         <div className="rooms">
           {roomsErr && <p className="ad-err">โหลดข้อมูลห้องพักไม่สำเร็จ: {roomsErr}</p>}
           {rooms.length > 0 && shown.length === 0 && <p className="muted">ไม่มีห้องที่รองรับ {stay.guests} ท่าน — ลองลดจำนวนผู้เข้าพัก</p>}
@@ -243,10 +198,10 @@ export default function App() {
             <article key={r.id} className="room rv" onClick={() => (session ? setBooking(r) : setAuthOpen(true))}>
               <div className="room-img" style={{ backgroundImage: `url(${r.image_url})` }} />
               <div className="room-txt">
-                <small>UP TO {r.capacity} GUESTS</small>
+                <small>พักได้สูงสุด {r.capacity} ท่าน</small>
                 <h3>{r.name}</h3>
                 <p>{r.description}</p>
-                <div className="room-foot"><span>{thb(r.price_per_night)} <i>/ night</i></span><b>RESERVE →</b></div>
+                <div className="room-foot"><span>{thb(r.price_per_night)} <i>/ คืน</i></span><b>จองห้องนี้ →</b></div>
               </div>
             </article>
           ))}
@@ -254,17 +209,17 @@ export default function App() {
       </section>
 
       <Chauffeur session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
-      <Dining session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
+      <DiningTeaser />
 
       <section id="experiences" className="sec">
-        <Head eyebrow="THE APEX EXPERIENCE" title="Curated" em="Privileges" />
+        <Head eyebrow="THE DEL LUNA EXPERIENCE" title="Curated" em="Privileges" />
         <div className="xp">{XP.map(([n, t, d]) => <div key={n} className="rv"><span>{n}</span><h3>{t}</h3><p>{d}</p></div>)}</div>
       </section>
 
       <footer>
-        <a href="#top" className="brand"><b>APEX</b><small>HOTEL & RESORT</small></a>
-        <p>© 2026 APEX HOTEL & RESORT. ALL RIGHTS RESERVED.</p>
-        <Link to="/admin" className="staff">STAFF LOGIN</Link>
+        <a href="#top" className="brand"><b>DEL LUNA</b><small>HOTEL</small></a>
+        <p>© 2026 DEL LUNA HOTEL. ALL RIGHTS RESERVED.</p>
+        <Link to="/admin" className="staff">สำหรับเจ้าหน้าที่</Link>
       </footer>
 
       {booking && <BookingModal room={booking} stay={stay} user={session?.user} onClose={() => setBooking(null)} onDone={notify} />}
