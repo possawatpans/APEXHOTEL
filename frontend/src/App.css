@@ -152,3 +152,6 @@ footer p{font-size:.68rem;letter-spacing:.3em;color:var(--mute)}
 
 .room.full{cursor:not-allowed}.room.full .room-img{filter:grayscale(1) brightness(.5)}.room.full:hover .room-img{transform:none}
 .room-txt small{display:block}
+
+a.me{border-bottom:1px solid var(--line);transition:.3s}a.me:hover{color:var(--gold);border-color:var(--gold)}
+@media(max-width:900px){a.me{display:none}}

@@ -189,7 +189,7 @@ export default function App() {
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
-            ? <><span className="me">{session.user.email}</span><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
+            ? <><Link to="/profile" className="me" title="โปรไฟล์และการจองของฉัน">{session.user.email}</Link><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
             : <button className="btn ghost" onClick={() => setAuthOpen(true)}>เข้าสู่ระบบ</button>}
         </div>
       </header>
