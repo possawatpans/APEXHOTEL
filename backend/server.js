@@ -31,18 +31,20 @@ app.get('/', (req, res) => {
   res.send('DEL LUNA HOTEL Backend API is running!');
 });
 
-// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
+// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป + รองรับการจองห้องผ่านแชท
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, history } = req.body;
     if (!message) return res.status(400).json({ error: 'กรุณาระบุข้อความ' });
 
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const who = await verifyUser(req);
     const { reply, generatedSql } = await chatWithHotelAI(
       message,
       Array.isArray(history) ? history : [],
       who.email,
-      who.isAdmin
+      who.isAdmin,
+      token
     );
 
     if (supabase) {
