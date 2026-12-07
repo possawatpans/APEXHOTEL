@@ -1,75 +1,141 @@
-import nodemailer from 'nodemailer';
+import express from 'express';
+import cors from 'cors';
 import dotenv from 'dotenv';
+import { chatWithHotelAI } from './aiService.js';
+import { sendOtpEmail, sendWelcomeEmail, sendBookingConfirmationEmail } from './emailService.js';
+import { createClient } from '@supabase/supabase-js';
+import { supabase } from './db.js';
+import { askAdminAI } from './adminAI.js';
 
 dotenv.config();
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// ตรวจตัวตนจาก Bearer token (ไม่เชื่ออีเมลที่ client ส่งมาในเนื้อหา เพราะใครก็ปลอมได้)
+async function verifyUser(req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token || !supabase) return { email: 'guest', isAdmin: false };
+  const { data } = await supabase.auth.getUser(token);
+  const email = data?.user?.email;
+  if (!email) return { email: 'guest', isAdmin: false };
+  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false },
+  });
+  const { data: ok } = await db.rpc('is_admin'); // ฟังก์ชันจาก supabase_setup.sql (เช็คอีเมลใน admin_emails)
+  return { email, isAdmin: ok === true };
+}
+
+app.get('/', (req, res) => {
+  res.send('DEL LUNA HOTEL Backend API is running!');
 });
 
-export async function sendOtpEmail(toEmail, otpCode) {
-  const mailOptions = {
-    from: `"DEL LUNA HOTEL" <${process.env.EMAIL_USER}>`,
-    to: toEmail,
-    subject: 'รหัสยืนยันตัวตน (OTP) สำหรับสมัครสมาชิก - DEL LUNA HOTEL',
-    html: `
-      <div style="font-family: sans-serif; padding: 20px; background: #14171f; color: #fff; border-radius: 8px; border: 1px solid #c5a880;">
-        <h2 style="color: #c5a880; margin-top: 0;">DEL LUNA HOTEL</h2>
-        <p>รหัส OTP สำหรับยืนยันการสมัครสมาชิกของคุณคือ:</p>
-        <h1 style="color: #c5a880; letter-spacing: 4px;">${otpCode}</h1>
-        <p>รหัสนี้จะหมดอายุภายใน 10 นาที</p>
-      </div>
-    `,
-  };
+// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { message, history } = req.body;
+    if (!message) return res.status(400).json({ error: 'กรุณาระบุข้อความ' });
 
-  await transporter.sendMail(mailOptions);
+    const who = await verifyUser(req);
+    const { reply, generatedSql } = await chatWithHotelAI(
+      message,
+      Array.isArray(history) ? history : [],
+      who.email,
+      who.isAdmin
+    );
+
+    if (supabase) {
+      const { error } = await supabase.from('chat_logs').insert({
+        user_email: who.email,
+        question: message,
+        generated_sql: generatedSql,
+        ai_answer: reply,
+      });
+      if (error) console.error('chat_logs insert failed:', error.message);
+    }
+
+    res.json({ success: true, reply, generatedSql });
+  } catch (err) {
+    console.error('/api/chat error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. ส่งรหัส OTP ยืนยันอีเมลตอนสมัครสมาชิก
+app.post('/api/send-otp', async (req, res) => {
+  try {
+    const { email, otpCode } = req.body;
+    if (!email || !otpCode) {
+      return res.status(400).json({ error: 'กรุณาระบุ email และ otpCode' });
+    }
+    await sendOtpEmail(email, otpCode);
+    res.json({ success: true, message: 'ส่งรหัส OTP สำเร็จ' });
+  } catch (err) {
+    console.error('/api/send-otp error:', err);
+    res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
+  }
+});
+
+// 3. ส่งอีเมลต้อนรับหลังสร้างบัญชีเสร็จ
+app.post('/api/send-welcome', async (req, res) => {
+  try {
+    const { email, name } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: 'กรุณาระบุ email' });
+    }
+    await sendWelcomeEmail(email, name);
+    res.json({ success: true, message: 'ส่งอีเมลต้อนรับสำเร็จ' });
+  } catch (err) {
+    console.error('/api/send-welcome error:', err);
+    res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
+  }
+});
+
+// 4. ส่งอีเมลยืนยันการจองห้องพัก
+app.post('/api/send-booking-confirmation', async (req, res) => {
+  try {
+    const who = await verifyUser(req);
+    const targetEmail = who.email !== 'guest' ? who.email : req.body.email;
+    const { booking_id, guest_name, room_name, room_number, check_in, check_out, nights, total } = req.body;
+
+    if (!targetEmail || !booking_id) {
+      return res.status(400).json({ error: 'ข้อมูลการจองไม่ครบถ้วน' });
+    }
+
+    await sendBookingConfirmationEmail(targetEmail, {
+      booking_id,
+      guest_name,
+      room_name,
+      room_number,
+      check_in,
+      check_out,
+      nights,
+      total,
+    });
+
+    res.json({ success: true, message: 'ส่งอีเมลยืนยันการจองสำเร็จ' });
+  } catch (err) {
+    console.error('/api/send-booking-confirmation error:', err);
+    res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });
+  }
+});
+
+// AI ผู้ช่วยข้อมูลในหน้า /admin (แท็บที่ 3) — ต้องแนบ Bearer token ของแอดมิน
+app.post('/api/admin/ask', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const { question } = req.body;
+    if (!token || !question) return res.status(400).json({ error: 'ข้อมูลไม่ครบ' });
+    res.json(await askAdminAI(token, question));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+const PORT = process.env.PORT || 5000;
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
 }
 
-export async function sendWelcomeEmail(toEmail, customerName) {
-  const mailOptions = {
-    from: `"DEL LUNA HOTEL" <${process.env.EMAIL_USER}>`,
-    to: toEmail,
-    subject: 'ยินดีต้อนรับสู่ DEL LUNA HOTEL',
-    html: `
-      <div style="font-family: sans-serif; padding: 24px; background: #14171f; color: #ffffff; border-radius: 8px; border: 1px solid #c5a880;">
-        <h2 style="color: #c5a880; margin-top: 0;">DEL LUNA HOTEL</h2>
-        <p>สวัสดีคุณ <strong>${customerName || 'ลูกค้าคนพิเศษ'}</strong>,</p>
-        <p>ขอบคุณที่สมัครสมาชิกกับเรา บัญชีของคุณพร้อมใช้งานสำหรับจองห้องพัก จองรถทัวร์ และสั่งอาหาร (รูมเซอร์วิส) แล้ว</p>
-        <p style="color: #9ca3af; font-size: 13px; margin-top: 24px;">Beyond Ordinary • ที่ซึ่งทุกรายละเอียดถูกรังสรรค์เพื่อคุณเพียงหนึ่งเดียว</p>
-      </div>
-    `,
-  };
-
-  await transporter.sendMail(mailOptions);
-}
-
-export async function sendBookingConfirmationEmail(toEmail, booking) {
-  const mailOptions = {
-    from: `"DEL LUNA HOTEL" <${process.env.EMAIL_USER}>`,
-    to: toEmail,
-    subject: `ยืนยันการจองห้องพัก #${booking.booking_id} - DEL LUNA HOTEL`,
-    html: `
-      <div style="font-family: sans-serif; padding: 24px; background: #14171f; color: #ffffff; border-radius: 8px; border: 1px solid #c5a880;">
-        <h2 style="color: #c5a880; margin-top: 0;">DEL LUNA HOTEL</h2>
-        <p>สวัสดีคุณ <strong>${booking.guest_name || 'ลูกค้าคนพิเศษ'}</strong>,</p>
-        <p>การจองห้องพักของคุณได้รับการยืนยันเรียบร้อยแล้ว รายละเอียดดังนี้:</p>
-        <div style="background: #1f2430; padding: 16px; border-radius: 6px; margin: 16px 0; border-left: 3px solid #c5a880;">
-          <p style="margin: 4px 0;"><strong>หมายเลขการจอง:</strong> #${booking.booking_id}</p>
-          <p style="margin: 4px 0;"><strong>ประเภทห้องพัก:</strong> ${booking.room_name || '-'}</p>
-          <p style="margin: 4px 0;"><strong>หมายเลขห้อง:</strong> ${booking.room_number || '-'}</p>
-          <p style="margin: 4px 0;"><strong>วันเช็คอิน:</strong> ${booking.check_in || '-'}</p>
-          <p style="margin: 4px 0;"><strong>วันเช็คเอาท์:</strong> ${booking.check_out || '-'}</p>
-          <p style="margin: 4px 0;"><strong>จำนวนคืน:</strong> ${booking.nights || 1} คืน</p>
-          <p style="margin: 8px 0 0 0; color: #c5a880; font-size: 16px;"><strong>ยอดชำระรวม: ฿${Number(booking.total || 0).toLocaleString()}</strong></p>
-        </div>
-        <p style="color: #9ca3af; font-size: 13px; margin-top: 24px;">Beyond Ordinary • ที่ซึ่งทุกรายละเอียดถูกรังสรรค์เพื่อคุณเพียงหนึ่งเดียว</p>
-      </div>
-    `,
-  };
-
-  await transporter.sendMail(mailOptions);
-}
+export default app;
