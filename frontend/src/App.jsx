@@ -9,9 +9,10 @@ const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=cro
 // room_types ในฐานข้อมูลไม่มีคอลัมน์รูปภาพ จึงหมุนใช้รูปชุดนี้แทน — ชื่อ/ราคา/รายละเอียดห้องมาจาก Supabase เท่านั้น
 const IMAGES = [img('1582719478250-c89cae4dc85b'), img('1618773928121-c32242e63f39'), img('1590490360182-c33d57733427')];
 const CARS = [
-  { id: 'phantom', name: 'Rolls-Royce Phantom', tag: 'THE SIGNATURE', seats: 3, rate: 12000, note: 'ไอคอนแห่งความเงียบสงบ พร้อม Starlight Headliner' },
-  { id: 'maybach', name: 'Mercedes-Maybach S680', tag: 'EXECUTIVE', seats: 3, rate: 8500, note: 'เบาะ Executive ปรับนอนได้ พร้อมแชมเปญเย็น' },
-  { id: 'alphard', name: 'Toyota Alphard VIP', tag: 'FAMILY & AIRPORT', seats: 6, rate: 4500, note: 'ที่นั่งกัปตัน เหมาะกับครอบครัวและรับส่งสนามบิน' },
+  { id: 's-class', name: 'Mercedes-Benz S-Class', tag: 'EXECUTIVE', seats: 3, rate: 1500, note: 'ซีดานหรูระดับผู้นำ นุ่มนวลเงียบสงบตลอดการเดินทาง' },
+  { id: 'bmw-7', name: 'BMW 7 Series', tag: 'BUSINESS CLASS', seats: 3, rate: 1300, note: 'ห้องโดยสารกว้างขวาง พร้อมระบบความบันเทิงส่วนตัว' },
+  { id: 'alphard', name: 'Alphard Executive Lounge', tag: 'FAMILY & AIRPORT', seats: 6, rate: 1500, note: 'เบาะกัปตันระดับเฟิร์สคลาส เหมาะกับครอบครัวและรับส่งสนามบิน' },
+  { id: 'taycan', name: 'Porsche Taycan', tag: 'SPORT LUXURY', seats: 3, rate: 1700, note: 'สปอร์ตซาลูนพลังงานไฟฟ้า สมรรถนะสูงและเงียบสนิท' },
 ];
 const XP = [['01', 'Michelin Dining', 'อาหารรังสรรค์โดยเชฟระดับมิชลินสตาร์ พร้อมไวน์คอลเลกชันหายาก'], ['02', 'Royal Wellness Spa', 'ทรีตเมนต์ระดับไฮเอนด์ และการบำบัดด้วยสมุนไพรโบราณ'], ['03', 'Private Yacht Charter', 'ล่องเรือยอชต์ชมพระอาทิตย์ตก พร้อมบัตเลอร์ตลอดทริป']];
 
