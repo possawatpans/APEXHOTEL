@@ -15,6 +15,7 @@ const CARS = [
 ];
 const XP = [['01', 'Michelin Dining', 'อาหารรังสรรค์โดยเชฟระดับมิชลินสตาร์ พร้อมไวน์คอลเลกชันหายาก'], ['02', 'Royal Wellness Spa', 'ทรีตเมนต์ระดับไฮเอนด์ และการบำบัดด้วยสมุนไพรโบราณ'], ['03', 'Private Yacht Charter', 'ล่องเรือยอชต์ชมพระอาทิตย์ตก พร้อมบัตเลอร์ตลอดทริป']];
 
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
 const thb = (n) => '฿' + Number(n || 0).toLocaleString();
 // แปลงแถวจาก room_types ให้เป็นรูปแบบที่หน้าเว็บใช้ — ถ้าชื่อคอลัมน์จริงต่างจากนี้ ให้เพิ่มชื่อต่อท้าย ?? ได้
 const norm = (r, i) => ({
@@ -37,18 +38,36 @@ const Modal = ({ onClose, narrow, children }) => (
   <div className="modal-bg" onClick={onClose}><div className={`modal ${narrow ? 'narrow' : ''}`} onClick={(e) => e.stopPropagation()}><button className="x" onClick={onClose}>×</button>{children}</div></div>
 );
 
-function BookingModal({ room, stay, user, onClose, onDone }) {
+function BookingModal({ room, stay, user, token, onClose, onDone }) {
   const [f, setF] = useState({ name: user?.user_metadata?.full_name || '', phone: '', in: stay.in, out: stay.out });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const n = nights(f.in, f.out), total = n * room.price_per_night;
+  const [left, setLeft] = useState(null); // จำนวนห้องว่างของประเภทนี้ในช่วงวันที่เลือก (null = ยังไม่ทราบ)
+  useEffect(() => {
+    if (!(n > 0)) { setLeft(null); return; }
+    let live = true;
+    setLeft(null);
+    supabase.rpc('get_room_availability', { p_check_in: f.in, p_check_out: f.out })
+      .then(({ data }) => { if (live) setLeft((data || []).find((r) => r.room_type_id === room.id)?.available ?? 0); });
+    return () => { live = false; };
+  }, [f.in, f.out, n, room.id]);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('book_room', { p_room_type_id: room.id, p_check_in: f.in, p_check_out: f.out, p_name: f.name, p_phone: f.phone });
+    const { data, error } = await supabase.rpc('reserve_room', { p_room_type_id: room.id, p_check_in: f.in, p_check_out: f.out, p_name: f.name, p_phone: f.phone });
+    if (error) { setBusy(false); return setErr(error.message); }
+    // จองสำเร็จและบันทึกลง Supabase แล้ว → ขอให้ backend ส่งอีเมลยืนยัน (ถ้าส่งไม่สำเร็จ การจองยังคงอยู่)
+    let mail = ` · ส่งอีเมลยืนยันไปที่ ${user?.email}`;
+    try {
+      const r = await fetch(`${BACKEND_URL}/api/send-booking-confirmation`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ booking_id: data.booking_id }),
+      });
+      if (!r.ok) mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)';
+    } catch { mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)'; }
     setBusy(false);
-    if (error) return setErr(error.message);
-    onDone(`จองห้องสำเร็จ #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}`);
+    onDone(`จองห้องสำเร็จ #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}${mail}`);
   };
   return (
     <Modal onClose={onClose}>
@@ -60,8 +79,9 @@ function BookingModal({ room, stay, user, onClose, onDone }) {
         <div className="two"><Field label="เช็คอิน" type="date" min={today} required value={f.in} onChange={set('in')} />
           <Field label="เช็คเอาท์" type="date" min={f.in || today} required value={f.out} onChange={set('out')} /></div>
         <div className="sum"><span>{n ? `${n} คืน × ${thb(room.price_per_night)}` : 'เลือกวันที่เข้าพัก'}</span><b>{thb(total)}</b></div>
+        {n > 0 && <p className={left === 0 ? 'ad-err' : 'auth-ok'}>{left === null ? 'กำลังตรวจสอบห้องว่าง…' : left === 0 ? 'ห้องประเภทนี้เต็มในช่วงวันที่เลือก' : `ห้องว่าง ${left} ห้อง`}</p>}
         {err && <p className="ad-err">{err}</p>}
-        <button className="btn fill" disabled={!n || busy}>{busy ? '…' : 'ยืนยันการจองห้อง'}</button>
+        <button className="btn fill" disabled={!n || busy || !left}>{busy ? '…' : 'ยืนยันการจองห้อง'}</button>
       </form>
     </Modal>
   );
@@ -131,6 +151,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const { session, isAdmin } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
+  const [avail, setAvail] = useState(null); // { room_type_id: จำนวนห้องว่าง } เมื่อเลือกวันที่แล้ว
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     supabase.from('room_types').select('*')
@@ -142,13 +164,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!(nights(stay.in, stay.out) > 0)) { setAvail(null); return; }
+    let live = true;
+    supabase.rpc('get_room_availability', { p_check_in: stay.in, p_check_out: stay.out })
+      .then(({ data }) => { if (live && data) setAvail(Object.fromEntries(data.map((r) => [r.room_type_id, r.available]))); });
+    return () => { live = false; };
+  }, [stay.in, stay.out, tick]);
+
+  useEffect(() => {
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), { threshold: 0.12 });
     document.querySelectorAll('.rv:not(.in)').forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [rooms.length]);
 
-  const notify = (m) => { setBooking(null); setToast(m); setTimeout(() => setToast(''), 7000); };
+  const notify = (m) => { setBooking(null); setTick((t) => t + 1); setToast(m); setTimeout(() => setToast(''), 7000); };
   const shown = rooms.filter((r) => r.capacity >= stay.guests);
+  const left = (r) => (avail ? avail[r.id] ?? 0 : null);
 
   return (
     <div className="app">
@@ -195,13 +226,13 @@ export default function App() {
           {roomsErr && <p className="ad-err">โหลดข้อมูลห้องพักไม่สำเร็จ: {roomsErr}</p>}
           {rooms.length > 0 && shown.length === 0 && <p className="muted">ไม่มีห้องที่รองรับ {stay.guests} ท่าน — ลองลดจำนวนผู้เข้าพัก</p>}
           {shown.map((r) => (
-            <article key={r.id} className="room rv" onClick={() => (session ? setBooking(r) : setAuthOpen(true))}>
+            <article key={r.id} className={`room rv ${left(r) === 0 ? 'full' : ''}`} onClick={() => { if (left(r) === 0) return; session ? setBooking(r) : setAuthOpen(true); }}>
               <div className="room-img" style={{ backgroundImage: `url(${r.image_url})` }} />
               <div className="room-txt">
-                <small>พักได้สูงสุด {r.capacity} ท่าน</small>
+                <small>พักได้สูงสุด {r.capacity} ท่าน{left(r) !== null && (left(r) === 0 ? ' · เต็ม' : ` · ว่าง ${left(r)} ห้อง`)}</small>
                 <h3>{r.name}</h3>
                 <p>{r.description}</p>
-                <div className="room-foot"><span>{thb(r.price_per_night)} <i>/ คืน</i></span><b>จองห้องนี้ →</b></div>
+                <div className="room-foot"><span>{thb(r.price_per_night)} <i>/ คืน</i></span><b>{left(r) === 0 ? 'ห้องเต็ม' : 'จองห้องนี้ →'}</b></div>
               </div>
             </article>
           ))}
@@ -222,7 +253,7 @@ export default function App() {
         <Link to="/admin" className="staff">สำหรับเจ้าหน้าที่</Link>
       </footer>
 
-      {booking && <BookingModal room={booking} stay={stay} user={session?.user} onClose={() => setBooking(null)} onDone={notify} />}
+      {booking && <BookingModal room={booking} stay={stay} user={session?.user} token={session?.access_token} onClose={() => setBooking(null)} onDone={notify} />}
       {authOpen && !session && <Modal narrow onClose={() => setAuthOpen(false)}><AuthForm onDone={() => setAuthOpen(false)} /></Modal>}
       {toast && <div className="toast"><span>✦</span>{toast}</div>}
       <ChatWidget />

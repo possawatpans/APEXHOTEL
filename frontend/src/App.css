@@ -149,3 +149,6 @@ footer p{font-size:.68rem;letter-spacing:.3em;color:var(--mute)}
 .nav .brand small,footer .brand small{font-size:.95rem;letter-spacing:.75em;color:var(--gold);margin-top:.55rem;font-weight:400;padding-left:.2em}
 .nav .brand b{font-size:2.1rem}
 
+
+.room.full{cursor:not-allowed}.room.full .room-img{filter:grayscale(1) brightness(.5)}.room.full:hover .room-img{transform:none}
+.room-txt small{display:block}
