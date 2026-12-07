@@ -8,7 +8,7 @@ const ai = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
 
-export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'guest') {
+export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'guest', verifiedAdmin = null) {
   try {
     if (!ai) {
       return { reply: 'ขออภัยครับ ระบบ AI ยังไม่ได้ตั้งค่า กรุณาติดต่อผู้ดูแลระบบ', generatedSql: null };
@@ -19,8 +19,10 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
     let tourPackages = [];
 
     if (supabase) {
-      // 1. ตรวจสอบสิทธิ์ Admin จากตาราง admin_emails
-      if (userEmail && userEmail !== 'guest') {
+      // 1. สิทธิ์ Admin: ถ้า server ตรวจ token มาแล้ว (verifiedAdmin) ให้เชื่อค่านั้น ไม่เชื่ออีเมลที่ client ส่งมาเอง
+      //    (ระบบเดิม: ค้นจากตาราง admin_emails ยังอยู่ ใช้เป็น fallback เมื่อไม่ได้ส่ง verifiedAdmin)
+      if (verifiedAdmin !== null) isAdmin = verifiedAdmin === true;
+      else if (userEmail && userEmail !== 'guest') {
         const { data: adminData } = await supabase
           .from('admin_emails')
           .select('email')
@@ -44,7 +46,7 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
 
     // 3. หากเป็น Admin ให้สร้าง SQL วิเคราะห์ข้อมูลผ่าน exec_read_only_sql
     if (isAdmin) {
-      const sqlGenPrompt = `คุณคือผู้เชี่ยวชาญ PostgreSQL ของโรงแรม APEX Hotel & Resort
+      const sqlGenPrompt = `คุณคือผู้เชี่ยวชาญ PostgreSQL ของโรงแรม Del Luna Hotel
 จากคำถามของผู้ดูแลระบบ: "${userPrompt}"
 ถ้าคำถามนี้ต้องการข้อมูลสถิติ ยอดขาย จำนวนการจอง หรือข้อมูลในฐานข้อมูล ให้สร้างคำสั่ง SELECT SQL 1 คำสั่งเท่านั้น (ห้ามใส่ markdown \`\`\`sql, ห้ามมี ; ปิดท้าย)
 ตารางและ Views ที่ใช้ได้: view_room_bookings, view_tour_bookings, view_payment_summary, view_room_service_details, view_car_bookings, view_available_rooms, view_all_reviews, customers, rooms, staff
@@ -78,9 +80,9 @@ ${sqlResultContext}`
       : `สถานะผู้ใช้: ลูกค้าทั่วไป (GUEST / CUSTOMER)
 กฎความปลอดภัยสำคัญ: ห้ามเปิดเผยข้อมูลรายได้รวม ยอดขาย สถิติภายใน รายชื่อลูกค้าคนอื่น หรือข้อมูลพนักงานเด็ดขาด หากถูกถามเรื่องเหล่านี้ให้ปฏิเสธอย่างสุภาพว่า "ขออภัยครับ ข้อมูลสถิติและข้อมูลภายในสงวนสิทธิ์เฉพาะผู้ดูแลระบบเท่านั้น"`;
 
-    const systemInstruction = `คุณคือผู้ช่วย AI ประจำโรงแรม APEX Hotel & Resort
+    const systemInstruction = `คุณคือผู้ช่วย AI ประจำโรงแรม Del Luna Hotel
 - พูดคุยตอบคำถามเป็นกันเอง สั้นกระชับ และเป็นธรรมชาติ
-- ห้ามพูดคำว่า "สวัสดีค่ะ", "ยินดีต้อนรับสู่ APEX" ซ้ำซาก ยกเว้นข้อความแรกสุด
+- ห้ามพูดคำว่า "สวัสดีค่ะ", "ยินดีต้อนรับสู่ Del Luna" ซ้ำซาก ยกเว้นข้อความแรกสุด
 ${roleInstruction}
 
 ข้อมูลบริการสาธารณะของโรงแรม:
@@ -108,7 +110,15 @@ ${roleInstruction}
     const result = await chat.sendMessage({ message: userPrompt });
     return { reply: result.text, generatedSql };
   } catch (error) {
-    console.error('AI Service Error:', error);
+    // log สาเหตุจริง (status/ข้อความจาก Gemini) เพื่อดูใน terminal / Vercel logs ว่าโควตาหมด คีย์ผิด หรือโมเดลไม่รองรับ
+    console.error('AI Service Error:', error?.status || error?.code || '', error?.message || error);
+    const raw = `${error?.status ?? ''} ${error?.message ?? ''}`;
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) {
+      return { reply: 'ขออภัยครับ โควตาการใช้งาน AI วันนี้เต็มแล้ว กรุณาลองใหม่ภายหลัง', generatedSql: null };
+    }
+    if (/503|UNAVAILABLE|overloaded/i.test(raw)) {
+      return { reply: 'ขออภัยครับ ระบบ AI กำลังมีผู้ใช้งานจำนวนมาก กรุณาลองใหม่ในอีกสักครู่', generatedSql: null };
+    }
     return { reply: 'ขออภัยครับ ขณะนี้ระบบ AI ไม่สามารถประมวลผลได้ กรุณาลองใหม่อีกครั้ง', generatedSql: null };
   }
 }
