@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
+import { Pic, carImage } from './media';
 import './App.css';
 
 const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
@@ -131,12 +132,16 @@ function Chauffeur({ session, onAuth, onDone }) {
           {!carsErr && cars.length === 0 && <p className="muted">ขณะนี้ไม่มีรถว่างให้จอง</p>}
           {cars.map((c) => (
             <button type="button" key={c.car_id} className={`car ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
-              <small>{c.category}</small><h3>{c.car_name}</h3>
-              <span>{c.capacity} ที่นั่ง · {thb(c.price_per_day)} / วัน</span>
+              <Pic className="car-pic" src={carImage(c)} alt={c.car_name} />
+              <div className="car-tx">
+                <small>{c.category}</small><h3>{c.car_name}</h3>
+                <span>{c.capacity} ที่นั่ง · {thb(c.price_per_day)} / วัน</span>
+              </div>
             </button>
           ))}
         </div>
         <form className="panel rv" onSubmit={submit}>
+          {car && <Pic className="car-hero" src={carImage(car)} alt={car.car_name} />}
           <Field label="จำนวนวันที่เช่า" type="number" min="1" max="30" required value={days} onChange={(e) => setDays(e.target.value)} />
           <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
           {err && <p className="ad-err">{err}</p>}
@@ -292,7 +297,7 @@ export default function App() {
         <Link to="/menu" className="qa rv"><span>04</span><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
       </section>
 
-      <div className="marquee"><div>{Array(4).fill('PRIVATE BUTLER 24/7 ✦ CHAUFFEUR ✦ IN-ROOM DINING ✦ ROYAL SPA ✦ YACHT CHARTER ✦ ').join('')}</div></div>
+      <div className="marquee"><div>{Array(6).fill('DEL LUNA HOTEL ✦ LUXURY HOTEL ✦ BANGKOK ✦ BEYOND ORDINARY ✦ ').join('')}</div></div>
 
       <section id="suites" className="sec">
         <Head eyebrow="01 · จองห้องพัก" title="Suites &" em="Sanctuaries" />

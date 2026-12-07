@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
+import { Pic, foodImage } from './media';
 import './App.css';
 import './Menu.css';
 
@@ -122,7 +123,8 @@ export default function Menu() {
                     const out = m.is_available === false;
                     return (
                       <div className={`dish ${out ? 'out' : ''}`} key={m.menu_id}>
-                        <div><h4>{m.item_name}<s /><b>{thb(m.price)}</b></h4>{out && <p>หมดชั่วคราว</p>}</div>
+                        <Pic className="dish-pic" src={foodImage(m)} alt={m.item_name} />
+                        <div className="dish-tx"><h4>{m.item_name}<s /><b>{thb(m.price)}</b></h4>{out && <p>หมดชั่วคราว</p>}</div>
                         {!out && (
                           <div className="qty">
                             <button onClick={() => add(m.menu_id, -1)}>−</button>

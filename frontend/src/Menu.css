@@ -21,3 +21,13 @@
 
 @media(min-width:1100px){.menu-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:900px){.menu-main{padding-top:7rem}.menu-tools{top:3.8rem}.menu-tabs{overflow-x:auto;flex-wrap:nowrap}.menu-split{grid-template-columns:1fr}}
+
+
+/* ===== รูปอาหาร + พื้นหลังทอง ===== */
+.menu-page .dish{gap:1.3rem}
+.menu-page .dish>.dish-pic{flex:0 0 96px;width:96px;height:96px}
+.menu-page .dish>.dish-tx{flex:1;min-width:0}
+.dish:hover .dish-pic img{transform:scale(1.1)}
+.menu-tools{background:linear-gradient(180deg,rgba(10,9,8,.94) 70%,rgba(10,9,8,0));backdrop-filter:blur(12px)}
+.menu-cat{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;border-image:linear-gradient(90deg,var(--gold),transparent) 1}
+@media(max-width:600px){.menu-page .dish>.dish-pic{flex-basis:72px;width:72px;height:72px}}

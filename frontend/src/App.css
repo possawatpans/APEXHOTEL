@@ -163,3 +163,69 @@ a.avatar:hover{box-shadow:0 0 0 3px rgba(201,169,110,.3)}
 @media(max-width:900px){a.avatar{display:inline-flex}}
 
 .cars.scroll{max-height:620px;overflow-y:auto;padding-right:.6rem}
+
+
+/* =====================================================================
+   LUXURY PASS — ฟอนต์ไทย / เลข 01-04 / ข้อความวิ่ง / พื้นหลังทอง / รูปรถ
+   ===================================================================== */
+:root{
+  --serif:'Cormorant Garamond','Noto Serif Thai',serif;
+  --sans:'Jost','IBM Plex Sans Thai','Noto Sans Thai',sans-serif;
+}
+h1,h2,h3,h4{font-feature-settings:"lnum" 1}
+
+/* พื้นหลัง: ไม่ดำสนิท — แสงทองเฟดจากมุมไปหาความดำ (ตรึงกับหน้าจอ เลื่อนแล้วดูมีมิติ) */
+body{background:#0a0908}
+body::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(ellipse 70% 55% at 100% 0%,rgba(201,169,110,.20),transparent 62%),
+    radial-gradient(ellipse 60% 50% at 0% 55%,rgba(201,169,110,.11),transparent 65%),
+    radial-gradient(ellipse 65% 45% at 100% 100%,rgba(168,133,74,.16),transparent 62%),
+    linear-gradient(180deg,#0d0b09,#0a0908 45%,#0d0a07);
+}
+
+/* แถบเมนูลัด 01-04 */
+.quick{background:linear-gradient(90deg,rgba(201,169,110,.28),rgba(201,169,110,.08) 50%,rgba(201,169,110,.28))}
+.qa{background:linear-gradient(180deg,rgba(18,15,11,.92),rgba(10,9,8,.96));padding:3.2rem 3rem 3rem}
+.qa:hover{background:linear-gradient(180deg,rgba(201,169,110,.14),rgba(10,9,8,.96))}
+.qa span{
+  font-size:4.4rem;line-height:.95;letter-spacing:.02em;font-weight:300;margin-bottom:.9rem;
+  font-variant-numeric:lining-nums;
+  background:linear-gradient(180deg,#f1dcae,#c9a96e 55%,rgba(143,109,54,.35));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.qa h3{font-weight:500;font-size:2.15rem;letter-spacing:.01em}
+.qa p{font-size:.95rem;color:#a89f92;max-width:82%}
+
+/* ข้อความวิ่ง */
+.marquee{
+  padding:1.45rem 0;border-block:1px solid var(--line);
+  background:linear-gradient(90deg,rgba(10,9,8,.95),rgba(201,169,110,.10) 50%,rgba(10,9,8,.95));
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+}
+.marquee div{font-size:1.55rem;font-style:normal;font-weight:500;letter-spacing:.42em;animation-duration:60s;
+  background:var(--goldtxt);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ส่วนมืด / ฟุตเตอร์: ทองเรืองจางไปดำ */
+.sec.dark{background:linear-gradient(180deg,rgba(201,169,110,.09),rgba(10,9,8,.2) 60%,rgba(201,169,110,.05))}
+footer{background:linear-gradient(0deg,rgba(201,169,110,.10),#080706 70%);border-top-color:rgba(201,169,110,.35)}
+.panel{background:linear-gradient(155deg,rgba(201,169,110,.10),rgba(14,12,9,.55) 55%,rgba(201,169,110,.04));box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.modal{background:linear-gradient(160deg,#16120c,#0a0908 60%)}
+
+/* กรอบรูป (รถ / อาหาร) */
+.pic{position:relative;overflow:hidden;background:linear-gradient(135deg,#1c160d,#2c2315);border:1px solid var(--line)}
+.pic img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.92) contrast(1.05);transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.pic:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(10,9,8,.55));pointer-events:none}
+.pic-ph{position:absolute;inset:0;display:grid;place-items:center;font-size:1.6rem;color:var(--gold);opacity:.6}
+
+/* การ์ดรถ */
+.car{display:grid;grid-template-columns:200px 1fr;gap:1.6rem;align-items:center;padding:1rem 1.6rem 1rem 1rem}
+.car-pic{aspect-ratio:16/10;width:100%}
+.car:hover .car-pic img,.car.on .car-pic img{transform:scale(1.08)}
+.car-tx h3{font-size:1.75rem;margin:.2rem 0 0}
+.car-tx span{margin-top:.7rem}
+.car-hero{aspect-ratio:16/9;width:100%}
+.car-hero img{transform:none!important}
+@media(max-width:600px){.car{grid-template-columns:120px 1fr;gap:1rem;padding:.8rem}.car-tx h3{font-size:1.35rem}.qa span{font-size:3.4rem}}
