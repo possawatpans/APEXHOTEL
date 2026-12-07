@@ -50,9 +50,16 @@ export default function Profile() {
 
   const load = useCallback(async () => {
     const [main, carRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings')]);
-    const err = main.error?.message || carRes.error?.message;
-    if (main.error) { setLoadErr(err); setData({ profile: null, rooms: [], cars: carRes.data || [] }); return; }
-    setLoadErr(err || ''); setData({ ...main.data, cars: carRes.data || [] }); // ส่วนรถอ่านจาก get_my_car_bookings (schema ใหม่)
+    // แยก error ของห้อง/รถ เพื่อไม่ให้ฝั่งหนึ่งพังแล้วอีกฝั่งหายไปด้วย
+    const errs = [];
+    if (main.error) errs.push(`ห้องพัก: ${main.error.message}`);
+    if (carRes.error) errs.push(`รถทัวร์: ${carRes.error.message}`);
+    setLoadErr(errs.join(' | '));
+    setData({
+      profile: main.data?.profile || null,
+      rooms: main.data?.rooms || [],
+      cars: carRes.data || [],
+    });
   }, []);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
