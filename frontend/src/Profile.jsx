@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
-import { useAuth, AuthForm } from './Auth';
+import { useAuth, AuthForm, Avatar } from './Auth';
 import './App.css';
 import './Profile.css';
 
@@ -22,11 +22,37 @@ export default function Profile() {
   const [ask, setAsk] = useState(null);   // `${kind}:${id}` ที่กำลังรอยืนยันการยกเลิก
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState({ t: '', ok: true });
+  const fileRef = useRef(null);
+  const [upBusy, setUpBusy] = useState(false);
+
+  // ย่อรูปเป็น 256×256 (ครอปกลาง) แล้วอัปโหลดเข้า Storage bucket 'avatars' → เก็บ URL ไว้ใน user_metadata
+  const onPick = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return setMsg({ t: 'กรุณาเลือกไฟล์รูปภาพ', ok: false });
+    setUpBusy(true); setMsg({ t: '', ok: true });
+    try {
+      const bmp = await createImageBitmap(file);
+      const S = 256, m = Math.min(bmp.width, bmp.height);
+      const cv = document.createElement('canvas'); cv.width = cv.height = S;
+      cv.getContext('2d').drawImage(bmp, (bmp.width - m) / 2, (bmp.height - m) / 2, m, m, 0, 0, S, S);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
+      const path = `${session.user.id}/avatar.jpg`;
+      const up = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+      if (up.error) throw up.error;
+      const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
+      const { error } = await supabase.auth.updateUser({ data: { avatar_url: `${pub.publicUrl}?v=${Date.now()}` } });
+      if (error) throw error;
+      setMsg({ t: 'เปลี่ยนรูปโปรไฟล์เรียบร้อยแล้ว', ok: true });
+    } catch (err) { setMsg({ t: `อัปโหลดรูปไม่สำเร็จ: ${err.message}`, ok: false }); }
+    setUpBusy(false);
+  };
 
   const load = useCallback(async () => {
-    const { data: d, error } = await supabase.rpc('get_my_bookings');
-    if (error) { setLoadErr(error.message); setData({ profile: null, rooms: [], cars: [] }); return; }
-    setLoadErr(''); setData(d);
+    const [main, carRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings')]);
+    const err = main.error?.message || carRes.error?.message;
+    if (main.error) { setLoadErr(err); setData({ profile: null, rooms: [], cars: carRes.data || [] }); return; }
+    setLoadErr(err || ''); setData({ ...main.data, cars: carRes.data || [] }); // ส่วนรถอ่านจาก get_my_car_bookings (schema ใหม่)
   }, []);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -58,7 +84,7 @@ export default function Profile() {
       <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
       <div className="nav-r">
         {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
-        {session && <button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button>}
+        {session && <><Avatar user={session.user} to="/profile" /><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>}
       </div>
     </header>
   );
@@ -88,6 +114,11 @@ export default function Profile() {
         </div>
 
         <section className="pf-card">
+          <div className="pf-avatar">
+            <Avatar user={session.user} size={96} />
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPick} />
+            <button type="button" className="btn ghost" disabled={upBusy} onClick={() => fileRef.current?.click()}>{upBusy ? 'กำลังอัปโหลด…' : 'เปลี่ยนรูปโปรไฟล์'}</button>
+          </div>
           <div><small>ชื่อ</small><p>{p?.name || session.user.user_metadata?.full_name || '-'}</p></div>
           <div><small>อีเมล</small><p>{session.user.email}</p></div>
           <div><small>เบอร์โทร</small><p>{p?.phone || '-'}</p></div>
@@ -122,12 +153,11 @@ export default function Profile() {
           ))}
           {tab === 'cars' && cars.map((b) => (
             <article key={b.booking_id} className={`pf-item ${b.can_cancel ? '' : 'past'}`}>
-              <div className="pf-top"><h3>{b.car}</h3><Badge s={b.status} /></div>
+              <div className="pf-top"><h3>{b.car_name} <i>· {b.category}</i></h3><Badge s={b.status} /></div>
               <div className="pf-grid">
                 <div><small>รหัสการจอง</small><p>#{b.booking_id}</p></div>
-                <div><small>เวลารับ</small><p>{dTime(b.pickup_at)}</p></div>
-                <div><small>จุดรับ → จุดหมาย</small><p>{b.pickup} → {b.destination}</p></div>
-                <div><small>ระยะเวลา</small><p>{b.hours} ชม.</p></div>
+                <div><small>จำนวนวัน</small><p>{b.days} วัน</p></div>
+                <div><small>จองเมื่อ</small><p>{dTime(b.created_at)}</p></div>
                 <div><small>ยอดรวม</small><p className="gold">{thb(b.total)}</p></div>
               </div>
               <div className="pf-foot"><span />{b.can_cancel && <Cancel kind="car" id={b.booking_id} />}</div>
@@ -138,3 +168,4 @@ export default function Profile() {
     </div>
   );
 }
+    

@@ -28,23 +28,21 @@ async function verifyUser(req) {
 }
 
 app.get('/', (req, res) => {
-  res.send('DEL LUNA HOTEL Backend API is running!');
+  res.send('Del Luna Hotel Backend API is running!');
 });
 
-// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป + รองรับการจองห้องผ่านแชท
+// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, history } = req.body;
     if (!message) return res.status(400).json({ error: 'กรุณาระบุข้อความ' });
 
-    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const who = await verifyUser(req);
     const { reply, generatedSql } = await chatWithHotelAI(
       message,
       Array.isArray(history) ? history : [],
       who.email,
-      who.isAdmin,
-      token
+      who.isAdmin
     );
 
     if (supabase) {
@@ -94,29 +92,20 @@ app.post('/api/send-welcome', async (req, res) => {
   }
 });
 
-// 4. ส่งอีเมลยืนยันการจองห้องพัก
+// 4. ส่งอีเมลยืนยันการจองห้อง — อ่านรายละเอียดจากฐานข้อมูลด้วยสิทธิ์ของผู้จองเอง (ไม่เชื่ออีเมลที่ client ส่งมา)
 app.post('/api/send-booking-confirmation', async (req, res) => {
   try {
-    const who = await verifyUser(req);
-    const targetEmail = who.email !== 'guest' ? who.email : req.body.email;
-    const { booking_id, guest_name, room_name, room_number, check_in, check_out, nights, total } = req.body;
-
-    if (!targetEmail || !booking_id) {
-      return res.status(400).json({ error: 'ข้อมูลการจองไม่ครบถ้วน' });
-    }
-
-    await sendBookingConfirmationEmail(targetEmail, {
-      booking_id,
-      guest_name,
-      room_name,
-      room_number,
-      check_in,
-      check_out,
-      nights,
-      total,
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const { booking_id } = req.body;
+    if (!token || !booking_id) return res.status(400).json({ error: 'ข้อมูลไม่ครบ' });
+    const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+      global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false },
     });
-
-    res.json({ success: true, message: 'ส่งอีเมลยืนยันการจองสำเร็จ' });
+    const { data, error } = await db.rpc('get_my_booking', { p_booking_id: booking_id });
+    if (error) return res.status(500).json({ error: error.message });
+    if (!data) return res.status(404).json({ error: 'ไม่พบการจองนี้ หรือไม่ใช่การจองของคุณ' });
+    await sendBookingConfirmationEmail(data.email, data);
+    res.json({ success: true, sentTo: data.email });
   } catch (err) {
     console.error('/api/send-booking-confirmation error:', err);
     res.status(500).json({ error: 'ส่งอีเมลไม่สำเร็จ: ' + err.message });

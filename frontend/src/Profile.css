@@ -23,3 +23,5 @@
 .badge.bad{color:#e58b8b;border-color:#e58b8b}.badge.done{color:var(--mute);border-color:var(--mute)}
 .pf-link{color:var(--gold);border-bottom:1px solid var(--gold)}
 @media(max-width:900px){.pf-main{padding-top:7rem}.pf-item{padding:1.4rem}}
+
+.pf-avatar{display:flex;flex-direction:column;align-items:flex-start;gap:.8rem}

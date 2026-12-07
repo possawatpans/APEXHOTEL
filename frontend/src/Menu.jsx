@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
-import { useAuth, AuthForm } from './Auth';
+import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
 import './App.css';
 import './Menu.css';
@@ -87,7 +87,7 @@ export default function Menu() {
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
-            ? <><Link to="/profile" className="me" title="โปรไฟล์และการจองของฉัน">{session.user.email}</Link><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
+            ? <><Avatar user={session.user} to="/profile" /><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
             : <button className="btn ghost" onClick={() => setAuthOpen(true)}>เข้าสู่ระบบ</button>}
         </div>
       </header>

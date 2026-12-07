@@ -22,6 +22,17 @@ export function useAuth() {
   return { session, isAdmin };
 }
 
+// วงกลมรูปโปรไฟล์ — ใช้ avatar_url ใน user_metadata ถ้าไม่มีจะแสดงตัวอักษรแรกของชื่อ/อีเมล
+export function Avatar({ user, size = 38, to, className = '' }) {
+  const url = user?.user_metadata?.avatar_url;
+  const label = (user?.user_metadata?.full_name || user?.email || '?').trim().charAt(0).toUpperCase();
+  const inner = url ? <img src={url} alt="" /> : <span>{label}</span>;
+  const style = { width: size, height: size, fontSize: size * 0.42 };
+  return to
+    ? <Link to={to} className={`avatar ${className}`} style={style} title="โปรไฟล์และการจองของฉัน">{inner}</Link>
+    : <span className={`avatar ${className}`} style={style}>{inner}</span>;
+}
+
 export function AuthForm({ onDone }) {
   const [mode, setMode] = useState('login');
   const [f, setF] = useState({ name: '', email: '', password: '' });

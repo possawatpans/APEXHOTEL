@@ -1,19 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
-import { useAuth, AuthForm } from './Auth';
+import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
 import './App.css';
 
 const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
 // room_types ในฐานข้อมูลไม่มีคอลัมน์รูปภาพ จึงหมุนใช้รูปชุดนี้แทน — ชื่อ/ราคา/รายละเอียดห้องมาจาก Supabase เท่านั้น
 const IMAGES = [img('1582719478250-c89cae4dc85b'), img('1618773928121-c32242e63f39'), img('1590490360182-c33d57733427')];
-const CARS = [
-  { id: 's-class', name: 'Mercedes-Benz S-Class', tag: 'EXECUTIVE', seats: 3, rate: 1500, note: 'ซีดานหรูระดับผู้นำ นุ่มนวลเงียบสงบตลอดการเดินทาง' },
-  { id: 'bmw-7', name: 'BMW 7 Series', tag: 'BUSINESS CLASS', seats: 3, rate: 1300, note: 'ห้องโดยสารกว้างขวาง พร้อมระบบความบันเทิงส่วนตัว' },
-  { id: 'alphard', name: 'Alphard Executive Lounge', tag: 'FAMILY & AIRPORT', seats: 6, rate: 1500, note: 'เบาะกัปตันระดับเฟิร์สคลาส เหมาะกับครอบครัวและรับส่งสนามบิน' },
-  { id: 'taycan', name: 'Porsche Taycan', tag: 'SPORT LUXURY', seats: 3, rate: 1700, note: 'สปอร์ตซาลูนพลังงานไฟฟ้า สมรรถนะสูงและเงียบสนิท' },
-];
 const XP = [['01', 'Michelin Dining', 'อาหารรังสรรค์โดยเชฟระดับมิชลินสตาร์ พร้อมไวน์คอลเลกชันหายาก'], ['02', 'Royal Wellness Spa', 'ทรีตเมนต์ระดับไฮเอนด์ และการบำบัดด้วยสมุนไพรโบราณ'], ['03', 'Private Yacht Charter', 'ล่องเรือยอชต์ชมพระอาทิตย์ตก พร้อมบัตเลอร์ตลอดทริป']];
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
@@ -98,42 +92,55 @@ function BookingModal({ room, stay, user, token, onClose, onDone }) {
 }
 
 function Chauffeur({ session, onAuth, onDone }) {
-  const [car, setCar] = useState(CARS[0]);
-  const [t, setT] = useState({ from: '', to: '', date: '', time: '', hours: 4 });
+  const [cars, setCars] = useState([]);
+  const [carsErr, setCarsErr] = useState('');
+  const [car, setCar] = useState(null);
+  const [days, setDays] = useState(1);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setT({ ...t, [k]: e.target.value });
-  const total = car.rate * t.hours;
+
+  // โหลดรถจากตาราง cars (แสดงเฉพาะคันที่ status = available)
+  const loadCars = () => supabase.from('cars').select('*').eq('status', 'available').order('car_id')
+    .then(({ data, error }) => {
+      if (error) { setCarsErr(error.message); return; }
+      setCarsErr('');
+      setCars(data || []);
+      setCar((cur) => (data || []).find((c) => c.car_id === cur?.car_id) || (data || [])[0] || null);
+    });
+  useEffect(() => { loadCars(); }, []);
+
+  const n = Math.max(1, Math.floor(+days || 0));
+  const total = car ? Number(car.price_per_day) * n : 0;
   const submit = async (e) => {
     e.preventDefault();
     if (!session) return onAuth();
+    if (!car) return;
     setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('book_car', { p_car: car.name, p_pickup: t.from, p_destination: t.to, p_pickup_at: new Date(`${t.date}T${t.time}`).toISOString(), p_hours: +t.hours });
+    const { data, error } = await supabase.rpc('book_car', { p_car_id: car.car_id, p_days: n });
     setBusy(false);
     if (error) return setErr(error.message);
-    onDone(`จองรถทัวร์สำเร็จ #${data.booking_id} — ${car.name}, ${t.date} ${t.time} · ${thb(data.total)}`);
+    onDone(`จองรถสำเร็จ #${data.booking_id} — ${car.car_name}, ${n} วัน · ${thb(data.total ?? total)}`);
+    loadCars();
   };
   return (
     <section id="chauffeur" className="sec">
       <Head eyebrow="02 · จองรถทัวร์" title="Arrive in" em="Absolute Silence" />
       <div className="split">
         <div className="cars rv">
-          {CARS.map((c) => (
-            <button key={c.id} className={`car ${car.id === c.id ? 'on' : ''}`} onClick={() => setCar(c)}>
-              <small>{c.tag}</small><h3>{c.name}</h3><p>{c.note}</p>
-              <span>{c.seats} ที่นั่ง · {thb(c.rate)} / ชม.</span>
+          {carsErr && <p className="ad-err">โหลดข้อมูลรถไม่สำเร็จ: {carsErr}</p>}
+          {!carsErr && cars.length === 0 && <p className="muted">ขณะนี้ไม่มีรถว่างให้จอง</p>}
+          {cars.map((c) => (
+            <button type="button" key={c.car_id} className={`car ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
+              <small>{c.category}</small><h3>{c.car_name}</h3>
+              <span>{c.capacity} ที่นั่ง · {thb(c.price_per_day)} / วัน</span>
             </button>
           ))}
         </div>
         <form className="panel rv" onSubmit={submit}>
-          <Field label="จุดรับ" required placeholder="โรงแรม / สนามบิน" value={t.from} onChange={set('from')} />
-          <Field label="จุดหมาย" required value={t.to} onChange={set('to')} />
-          <div className="two"><Field label="วันที่" type="date" min={today} required value={t.date} onChange={set('date')} />
-            <Field label="เวลา" type="time" required value={t.time} onChange={set('time')} /></div>
-          <Field label="จำนวนชั่วโมง (ขั้นต่ำ 2)" type="number" min="2" max="24" value={t.hours} onChange={set('hours')} />
-          <div className="sum"><span>{car.name}</span><b>{thb(total)}</b></div>
+          <Field label="จำนวนวันที่เช่า" type="number" min="1" max="30" required value={days} onChange={(e) => setDays(e.target.value)} />
+          <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
           {err && <p className="ad-err">{err}</p>}
-          <button className="btn fill" disabled={busy}>{busy ? '…' : session ? 'จองรถทัวร์' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
+          <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถทัวร์' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
         </form>
       </div>
     </section>
@@ -199,7 +206,7 @@ export default function App() {
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
-            ? <><Link to="/profile" className="me" title="โปรไฟล์และการจองของฉัน">{session.user.email}</Link><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
+            ? <><Avatar user={session.user} to="/profile" /><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>
             : <button className="btn ghost" onClick={() => setAuthOpen(true)}>เข้าสู่ระบบ</button>}
         </div>
       </header>

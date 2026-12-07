@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 
 // ใช้เมื่อยังไม่ได้รัน supabase_editor.sql (ระบบจะเดาคอลัมน์จากข้อมูลแถวแรกแทน)
-export const KNOWN = ['car_bookings', 'categories', 'chat_logs', 'customers', 'menu_items', 'order_details', 'payments', 'promotions', 'reviews', 'room_bookings', 'room_service_orders', 'room_types', 'rooms', 'staff', 'tour_bookings', 'tour_guides', 'tour_packages'];
-export const KNOWN_VIEWS = ['view_all_reviews', 'view_available_rooms', 'view_room_bookings', 'view_tour_bookings'];
+export const KNOWN = ['car_bookings', 'cars', 'categories', 'chat_logs', 'customers', 'menu_items', 'order_details', 'payments', 'promotions', 'reviews', 'room_bookings', 'room_service_orders', 'room_types', 'rooms', 'staff', 'tour_bookings', 'tour_guides', 'tour_packages'];
+export const KNOWN_VIEWS = ['view_all_reviews', 'view_available_rooms', 'view_car_bookings', 'view_room_bookings', 'view_tour_bookings'];
 export const LABELS = {
   categories: 'หมวดอาหาร', chat_logs: 'ประวัติแชท', customers: 'ลูกค้า', menu_items: 'เมนูอาหาร', order_details: 'รายละเอียดออเดอร์',
   payments: 'การชำระเงิน', promotions: 'โปรโมชั่น', reviews: 'รีวิว', room_bookings: 'การจองห้อง', room_service_orders: 'ออเดอร์รูมเซอร์วิส',
-  room_types: 'ประเภทห้อง', rooms: 'ห้องพัก', staff: 'พนักงาน', tour_bookings: 'การจองทัวร์', tour_guides: 'ไกด์', tour_packages: 'แพ็กเกจทัวร์', car_bookings: 'การจองรถ',
+  room_types: 'ประเภทห้อง', rooms: 'ห้องพัก', staff: 'พนักงาน', tour_bookings: 'การจองทัวร์', tour_guides: 'ไกด์', tour_packages: 'แพ็กเกจทัวร์', car_bookings: 'การจองรถ', cars: 'รถ',
   view_all_reviews: 'รีวิวทั้งหมด', view_available_rooms: 'ห้องว่าง', view_payment_summary: 'สรุปการชำระเงิน', view_room_bookings: 'การจองห้อง',
   view_room_service_details: 'รายละเอียดรูมเซอร์วิส', view_tour_bookings: 'การจองทัวร์',
 };
