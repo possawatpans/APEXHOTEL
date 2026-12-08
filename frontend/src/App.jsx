@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
-import { Pic, carImage } from './media';
+import { CarMedia } from './media';
 import './App.css';
 
 const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
@@ -97,6 +97,7 @@ function Chauffeur({ session, onAuth, onDone }) {
   const [carsErr, setCarsErr] = useState('');
   const [car, setCar] = useState(null);
   const [days, setDays] = useState(1);
+  const [cat, setCat] = useState('all');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -112,6 +113,9 @@ function Chauffeur({ session, onAuth, onDone }) {
 
   const n = Math.max(1, Math.floor(+days || 0));
   const total = car ? Number(car.price_per_day) * n : 0;
+  const cats = [...new Set(cars.map((c) => c.category).filter(Boolean))];
+  const list = cat === 'all' ? cars : cars.filter((c) => c.category === cat);
+  const step = (d) => setDays(Math.min(30, Math.max(1, n + d)));
   const submit = async (e) => {
     e.preventDefault();
     if (!session) return onAuth();
@@ -125,27 +129,58 @@ function Chauffeur({ session, onAuth, onDone }) {
   };
   return (
     <section id="chauffeur" className="sec">
-      <Head eyebrow="02 · จองรถ" title="Arrive in" em="Absolute Silence" />
-      <div className="split">
-        <div className="cars rv">
+      <Head eyebrow="จองรถ" title="Arrive in" em="Absolute Silence" />
+      {cats.length > 1 && (
+        <div className="fleet-tabs rv">
+          <button type="button" className={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>ทั้งหมด</button>
+          {cats.map((k) => <button type="button" key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>{k}</button>)}
+        </div>
+      )}
+      <div className="fleet-wrap">
+        <div className="fleet rv">
           {carsErr && <p className="ad-err">โหลดข้อมูลรถไม่สำเร็จ: {carsErr}</p>}
           {!carsErr && cars.length === 0 && <p className="muted">ขณะนี้ไม่มีรถว่างให้จอง</p>}
-          {cars.map((c) => (
-            <button type="button" key={c.car_id} className={`car ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
-              <Pic className="car-pic" src={carImage(c)} alt={c.car_name} />
-              <div className="car-tx">
-                <small>{c.category}</small><h3>{c.car_name}</h3>
-                <span>{c.capacity} ที่นั่ง · {thb(c.price_per_day)} / วัน</span>
+          {list.map((c) => (
+            <button type="button" key={c.car_id} className={`veh ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
+              <CarMedia car={c} className="veh-pic" />
+              {c.category && <span className="veh-cat">{c.category}</span>}
+              <em className="veh-tick">✓</em>
+              <div className="veh-tx">
+                <h3>{c.car_name}</h3>
+                <p>{c.capacity} ที่นั่ง</p>
+                <b>{thb(c.price_per_day)}<i>/ วัน</i></b>
               </div>
             </button>
           ))}
         </div>
-        <form className="panel rv" onSubmit={submit}>
-          {car && <Pic className="car-hero" src={carImage(car)} alt={car.car_name} />}
-          <Field label="จำนวนวันที่เช่า" type="number" min="1" max="30" required value={days} onChange={(e) => setDays(e.target.value)} />
-          <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
-          {err && <p className="ad-err">{err}</p>}
-          <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถ' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
+
+        <form className="res rv" onSubmit={submit}>
+          {car ? (
+            <>
+              <div className="res-hero">
+                <CarMedia car={car} className="res-pic" />
+                <div className="res-cap"><small>{car.category}</small><h3>{car.car_name}</h3></div>
+              </div>
+              <dl className="res-spec">
+                <div><dt>จำนวนที่นั่ง</dt><dd>{car.capacity}</dd></div>
+                <div><dt>ราคาต่อวัน</dt><dd>{thb(car.price_per_day)}</dd></div>
+              </dl>
+            </>
+          ) : <p className="muted res-body">เลือกรถที่ต้องการจากรายการ</p>}
+          <div className="res-body">
+            <div className="stepper">
+              <span>จำนวนวันที่เช่า</span>
+              <div>
+                <button type="button" onClick={() => step(-1)} aria-label="ลดจำนวนวัน">−</button>
+                <input type="number" min="1" max="30" required value={days} onChange={(e) => setDays(e.target.value)} />
+                <button type="button" onClick={() => step(1)} aria-label="เพิ่มจำนวนวัน">+</button>
+              </div>
+            </div>
+            <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
+            {err && <p className="ad-err">{err}</p>}
+            <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถ' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
+            <p className="res-note">ราคาคำนวณจากจำนวนวันที่เช่า</p>
+          </div>
         </form>
       </div>
     </section>
@@ -184,7 +219,7 @@ function Tours({ session, onAuth, onDone }) {
   };
   return (
     <section id="tours" className="sec">
-      <Head eyebrow="03 · จองทัวร์" title="Journeys," em="Guided by Locals" />
+      <Head eyebrow="จองทัวร์" title="Journeys," em="Guided by Locals" />
       <div className="split">
         <div className="cars scroll rv">
           {pkgsErr && <p className="ad-err">โหลดข้อมูลทัวร์ไม่สำเร็จ: {pkgsErr}</p>}
@@ -211,7 +246,7 @@ function Tours({ session, onAuth, onDone }) {
 function DiningTeaser() {
   return (
     <section id="dining" className="sec dark">
-      <Head eyebrow="04 · สั่งอาหารถึงห้อง" title="The Menu," em="Served to Your Door" />
+      <Head eyebrow="สั่งอาหารถึงห้อง" title="The Menu," em="Served to Your Door" />
       <div className="menu-teaser rv">
         <p>รูมเซอร์วิสตลอด 24 ชั่วโมง — อาหารเช้า จานหลัก ซุป สลัด เครื่องดื่ม ของหวาน และเมนูสำหรับเด็ก</p>
         <Link to="/menu" className="btn fill">ดูเมนูทั้งหมดและสั่งอาหาร →</Link>
@@ -291,16 +326,16 @@ export default function App() {
       </section>
 
       <section className="quick">
-        <a href="#suites" className="qa rv"><span>01</span><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก ยืนยันได้ทันที</p><i>→</i></a>
-        <a href="#chauffeur" className="qa rv"><span>02</span><h3>จองรถ</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
-        <a href="#tours" className="qa rv"><span>03</span><h3>จองทัวร์</h3><p>แพ็กเกจเที่ยวพร้อมไกด์ท้องถิ่น เลือกวันได้เอง</p><i>→</i></a>
-        <Link to="/menu" className="qa rv"><span>04</span><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
+        <a href="#suites" className="qa rv"><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก ยืนยันได้ทันที</p><i>→</i></a>
+        <a href="#chauffeur" className="qa rv"><h3>จองรถ</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
+        <a href="#tours" className="qa rv"><h3>จองทัวร์</h3><p>แพ็กเกจเที่ยวพร้อมไกด์ท้องถิ่น เลือกวันได้เอง</p><i>→</i></a>
+        <Link to="/menu" className="qa rv"><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
       </section>
 
       <div className="marquee"><div>{Array(6).fill('DEL LUNA HOTEL ✦ LUXURY HOTEL ✦ BANGKOK ✦ BEYOND ORDINARY ✦ ').join('')}</div></div>
 
       <section id="suites" className="sec">
-        <Head eyebrow="01 · จองห้องพัก" title="Suites &" em="Sanctuaries" />
+        <Head eyebrow="จองห้องพัก" title="Suites &" em="Sanctuaries" />
         <div className="rooms">
           {roomsErr && <p className="ad-err">โหลดข้อมูลห้องพักไม่สำเร็จ: {roomsErr}</p>}
           {rooms.length > 0 && shown.length === 0 && <p className="muted">ไม่มีห้องที่รองรับ {stay.guests} ท่าน — ลองลดจำนวนผู้เข้าพัก</p>}
@@ -324,7 +359,7 @@ export default function App() {
 
       <section id="experiences" className="sec">
         <Head eyebrow="THE DEL LUNA EXPERIENCE" title="Curated" em="Privileges" />
-        <div className="xp">{XP.map(([n, t, d]) => <div key={n} className="rv"><span>{n}</span><h3>{t}</h3><p>{d}</p></div>)}</div>
+        <div className="xp">{XP.map(([, t, d]) => <div key={t} className="rv"><h3>{t}</h3><p>{d}</p></div>)}</div>
       </section>
 
       <footer>

@@ -229,3 +229,57 @@ footer{background:linear-gradient(0deg,rgba(201,169,110,.10),#080706 70%);border
 .car-hero{aspect-ratio:16/9;width:100%}
 .car-hero img{transform:none!important}
 @media(max-width:600px){.car{grid-template-columns:120px 1fr;gap:1rem;padding:.8rem}.car-tx h3{font-size:1.35rem}.qa span{font-size:3.4rem}}
+
+
+/* ===== ตกแต่งเมนูลัด (ไม่มีเลข) ===== */
+.qa:before{content:'';display:block;width:36px;height:1px;background:var(--gold);margin-bottom:1.3rem;transition:width .5s}
+.qa:hover:before{width:72px}
+.qa h3{margin-top:0}
+
+/* ===== จองรถ: Fleet showcase ===== */
+.fleet-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:.7rem;margin:-1.5rem 0 3rem}
+.fleet-tabs button{padding:.55rem 1.5rem;border:1px solid var(--line);border-radius:999px;font-size:.92rem;letter-spacing:.04em;color:var(--mute);transition:.4s}
+.fleet-tabs button:hover,.fleet-tabs .on{background:var(--gold);border-color:var(--gold);color:#14100a}
+.fleet-wrap{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:3rem;align-items:start}
+.fleet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
+.veh{position:relative;text-align:left;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(180deg,rgba(24,20,14,.92),rgba(12,10,8,.96));border:1px solid var(--line);transition:.5s cubic-bezier(.2,.7,.2,1)}
+.veh:hover{transform:translateY(-6px);border-color:rgba(201,169,110,.6);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.veh.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 24px 70px rgba(201,169,110,.16)}
+.veh-pic{aspect-ratio:16/10;width:100%;border:0;border-bottom:1px solid var(--line)}
+.veh:hover .veh-pic img{transform:scale(1.06)}
+.veh-cat{position:absolute;top:.9rem;left:.9rem;z-index:2;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold2);background:rgba(10,9,8,.72);backdrop-filter:blur(6px);border:1px solid var(--line);padding:.25rem .75rem}
+.veh-tick{position:absolute;top:.8rem;right:.8rem;z-index:2;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.9rem;background:var(--gold);color:#14100a;transform:scale(0);transition:.4s}
+.veh.on .veh-tick{transform:scale(1)}
+.veh-tx{padding:1.2rem 1.4rem 1.5rem;display:flex;flex-direction:column;gap:.3rem}
+.veh-tx h3{font-family:var(--serif);font-weight:500;font-size:1.55rem;line-height:1.25;margin:0}
+.veh-tx p{color:var(--mute);font-size:.85rem;margin:0}
+.veh-tx b{font-family:var(--serif);font-weight:500;font-size:1.55rem;color:var(--gold2);margin-top:.5rem}
+.veh-tx b i{font-family:var(--sans);font-style:normal;font-size:.8rem;color:var(--mute);margin-left:.35rem}
+
+/* ใบจอง */
+.res{position:sticky;top:6.5rem;display:flex;flex-direction:column;border:1px solid var(--line);background:linear-gradient(160deg,rgba(201,169,110,.09),rgba(10,9,8,.92))}
+.res-hero{position:relative}
+.res-pic{aspect-ratio:16/9;width:100%;border:0}
+.res-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:1.6rem 1.7rem 1.3rem;background:linear-gradient(transparent,rgba(10,9,8,.94))}
+.res-cap small{font-size:.75rem;letter-spacing:.14em}
+.res-cap h3{font-family:var(--serif);font-weight:500;font-size:2rem;line-height:1.15;margin:.25rem 0 0}
+.res-spec{display:grid;grid-template-columns:1fr 1fr;margin:0;border-block:1px solid var(--line)}
+.res-spec div{padding:1.1rem 1.7rem}.res-spec div+div{border-left:1px solid var(--line)}
+.res-spec dt{font-size:.78rem;color:var(--mute);letter-spacing:.06em}
+.res-spec dd{margin:.1rem 0 0;font-family:var(--serif);font-size:1.6rem;color:var(--gold2)}
+.res-body{padding:1.7rem;display:flex;flex-direction:column;gap:1.4rem}
+.res-note{font-size:.78rem;color:var(--mute);text-align:center}
+.stepper{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.stepper>span{font-size:.92rem;color:var(--mute)}
+.stepper>div{display:flex;border:1px solid var(--line)}
+.stepper button{width:44px;font-size:1.4rem;color:var(--gold);transition:.3s}
+.stepper button:hover{background:var(--gold);color:#14100a}
+.stepper input{width:56px;text-align:center;background:transparent;border:0;border-inline:1px solid var(--line);color:var(--ink);font:inherit;font-size:1.05rem;outline:0;-moz-appearance:textfield}
+.stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:1000px){.fleet-wrap{grid-template-columns:1fr}.res{position:static}}
+@media(max-width:560px){.fleet{grid-template-columns:1fr}}
+
+/* กรอบลายเส้นรถ (เมื่อยังไม่มีรูปจริง) */
+.car-plate{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 75%,rgba(201,169,110,.18),transparent 62%),linear-gradient(135deg,#17120b,#0c0a07)}
+.car-plate svg{width:76%;max-width:360px;height:auto;fill:none;stroke:var(--gold);stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round;opacity:.9}
+.car-plate:after{display:none}

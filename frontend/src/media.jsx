@@ -1,23 +1,8 @@
 import { useState, useEffect } from 'react';
 
-// คลังภาพ Unsplash คุณภาพสูงสำหรับรถยนต์ (กรณีไม่ได้ระบุ image_url ใน DB)
-const CAR_PRESETS = [
-  { keywords: ['yaris', 'ativ', 'eco'], url: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['city', 'honda city'], url: 'https://images.unsplash.com/photo-1590362891991-f776e747a588?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['civic'], url: 'https://images.unsplash.com/photo-1605559424843-9e4c228bf1c2?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['altis', 'corolla'], url: 'https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['camry'], url: 'https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['fortuner', 'suv'], url: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['commuter', 'van'], url: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80' },
-  { keywords: ['veloz', 'mpv'], url: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80' },
-];
-
-export const carImage = (c) => {
-  if (c.image_url || c.image || c.photo_url) return c.image_url || c.image || c.photo_url;
-  const name = (c.car_name || '').toLowerCase();
-  const match = CAR_PRESETS.find((p) => p.keywords.some((k) => name.includes(k)));
-  return match ? match.url : 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80';
-};
+// รูปรถ: ใช้เฉพาะ image_url ที่ระบุไว้ในตาราง cars (รูปที่ตรงรุ่นจริง)
+// เดิมเดารูปจากคำในชื่อรถ ทำให้ได้รูปไม่ตรงรุ่น จึงเอาออก — ถ้ายังไม่มีรูปจะแสดงกรอบลายเส้นรถแทน
+export const carImage = (c) => c.image_url || c.image || c.photo_url || null;
 
 // คลังภาพ Unsplash คุณภาพสูงสำหรับอาหาร
 const FOOD_PRESETS = [
@@ -47,6 +32,45 @@ export function Pic({ src, alt, className = '' }) {
   return (
     <div className={`pic ${className}`}>
       {src && !bad ? <img src={src} alt={alt} loading="lazy" onError={() => setBad(true)} /> : <span className="pic-ph">✦</span>}
+    </div>
+  );
+}
+
+// ===== กรอบแทนรูปรถ (ลายเส้นทอง) ใช้เมื่อรถรุ่นนั้นยังไม่มีรูปจริงใน image_url =====
+const carKind = (c) => {
+  const t = `${c.category || ''} ${c.car_name || ''}`.toLowerCase();
+  if (/van|commuter|hiace|alphard|vellfire/.test(t)) return 'van';
+  if (/suv|mpv|fortuner|veloz|cr-v|hr-v|pajero/.test(t)) return 'suv';
+  return 'sedan';
+};
+const BODY = {
+  sedan: { body: 'M14 70 L20 58 Q26 52 44 50 L70 46 Q86 28 112 26 L146 26 Q168 28 182 44 L206 50 Q222 54 226 66 L228 72 L14 72 Z', glass: 'M84 46 Q95 32 114 31 L142 31 Q160 33 171 46 Z', wheels: [58, 184] },
+  suv: { body: 'M12 72 L16 52 Q22 46 40 44 L62 42 Q72 22 98 20 L168 20 Q190 22 200 42 L218 46 Q230 50 230 62 L230 72 Z', glass: 'M76 42 Q84 27 100 26 L166 26 Q182 28 190 42 Z', wheels: [58, 186] },
+  van: { body: 'M10 72 L10 38 Q10 28 22 27 L168 24 Q196 24 208 44 L228 52 Q234 56 234 66 L234 72 Z', glass: 'M24 34 L66 33 L66 52 L24 52 Z M74 33 L116 32 L116 52 L74 52 Z M124 32 L166 31 Q184 33 194 46 L194 52 L124 52 Z', wheels: [58, 190] },
+};
+
+export function CarPlate({ car, className = '' }) {
+  const k = BODY[carKind(car)];
+  return (
+    <div className={`pic car-plate ${className}`}>
+      <svg viewBox="0 0 244 96" role="img" aria-label={car.car_name}>
+        <path d={k.body} /><path d={k.glass} />
+        {k.wheels.map((x) => <circle key={x} cx={x} cy="74" r="12" />)}
+        {k.wheels.map((x) => <circle key={`h${x}`} cx={x} cy="74" r="4" />)}
+      </svg>
+    </div>
+  );
+}
+
+// แสดงรูปรถจริง ถ้าไม่มีรูปหรือรูปโหลดไม่ขึ้น จะใช้กรอบลายเส้นแทน (ไม่แสดงรูปผิดรุ่น)
+export function CarMedia({ car, className = '' }) {
+  const src = carImage(car);
+  const [bad, setBad] = useState(false);
+  useEffect(() => setBad(false), [src]);
+  if (!src || bad) return <CarPlate car={car} className={className} />;
+  return (
+    <div className={`pic ${className}`}>
+      <img src={src} alt={car.car_name} loading="lazy" onError={() => setBad(true)} />
     </div>
   );
 }
