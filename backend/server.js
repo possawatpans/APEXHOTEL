@@ -16,22 +16,23 @@ app.use(express.json());
 // ตรวจตัวตนจาก Bearer token (ไม่เชื่ออีเมลที่ client ส่งมาในเนื้อหา เพราะใครก็ปลอมได้)
 async function verifyUser(req) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (!token || !supabase) return { email: 'guest', isAdmin: false };
+  if (!token || !supabase) return { email: 'guest', isAdmin: false, token: '' };
   const { data } = await supabase.auth.getUser(token);
   const email = data?.user?.email;
-  if (!email) return { email: 'guest', isAdmin: false };
+  if (!email) return { email: 'guest', isAdmin: false, token: '' };
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false },
   });
   const { data: ok } = await db.rpc('is_admin'); // ฟังก์ชันจาก supabase_setup.sql (เช็คอีเมลใน admin_emails)
-  return { email, isAdmin: ok === true };
+  return { email, isAdmin: ok === true, token };
 }
 
 app.get('/', (req, res) => {
   res.send('Del Luna Hotel Backend API is running!');
 });
 
-// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป
+// 1. ระบบแชท AI แยกสิทธิ์ Admin / ลูกค้าทั่วไป + รองรับการจองห้องจริงพร้อมส่งอีเมล
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, history } = req.body;
@@ -42,7 +43,8 @@ app.post('/api/chat', async (req, res) => {
       message,
       Array.isArray(history) ? history : [],
       who.email,
-      who.isAdmin
+      who.isAdmin,
+      who.token
     );
 
     if (supabase) {
@@ -99,7 +101,8 @@ app.post('/api/send-booking-confirmation', async (req, res) => {
     const { booking_id } = req.body;
     if (!token || !booking_id) return res.status(400).json({ error: 'ข้อมูลไม่ครบ' });
     const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
-      global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false },
     });
     const { data, error } = await db.rpc('get_my_booking', { p_booking_id: booking_id });
     if (error) return res.status(500).json({ error: error.message });
