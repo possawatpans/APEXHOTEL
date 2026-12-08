@@ -32,7 +32,7 @@ export default function Menu() {
 
   useEffect(() => {
     supabase.from('menu_items')
-      .select('menu_id, category_id, item_name, price, is_available, categories(category_name)')
+      .select('*, categories(category_name)')
       .order('category_id').order('menu_id')
       .then(({ data, error }) => {
         if (error) setLoadErr(error.message);
