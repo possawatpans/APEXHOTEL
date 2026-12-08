@@ -199,7 +199,7 @@ export async function chatWithHotelAI(
       cars = carsRes.data || [];
     }
 
-    const modelName = process.env.LLM_MODEL || 'gemini-2.5-flash';
+    const modelName = process.env.LLM_MODEL || 'gemini-3.5-flash-lite';
     let generatedSql = null;
     let sqlResultContext = '';
 
