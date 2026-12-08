@@ -37,7 +37,7 @@ export async function askAdminAI(token, question) {
 
   const g2 = await ai.models.generateContent({
     model: MODEL,
-    contents: [{ role: 'user', parts: [{ text: `คำถามจากผู้ดูแล: ${question}\nผลลัพธ์จากฐานข้อมูล (JSON): ${JSON.stringify(rows).slice(0, 6000)}\nสรุปคำตอบเป็นภาษาไทยสั้น กระชับ ใช้เฉพาะข้อมูลในผลลัพธ์ ถ้าไม่มีข้อมูลให้บอกตรงๆ` }] }],
+    contents: [{ role: 'user', parts: [{ text: `คำถามจากผู้ดูแล: ${question}\nผลลัพธ์จากฐานข้อมูล (JSON): ${JSON.stringify(rows).slice(0, 6000)}\nสรุปคำตอบเป็นภาษาไทยสั้น กระชับ ใช้ภาษาสุภาพและลงท้ายด้วย "ครับ" ใช้เฉพาะข้อมูลในผลลัพธ์ ถ้าไม่มีข้อมูลให้แจ้งอย่างสุภาพว่าไม่พบข้อมูลครับ` }] }],
   });
   const answer = g2.text || 'ไม่สามารถสรุปคำตอบได้';
 
