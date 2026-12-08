@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import { supabase } from './db.js';
 import { sendBookingConfirmationEmail } from './emailService.js';
 import dotenv from 'dotenv';
@@ -9,34 +10,67 @@ const ai = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
 
-// ฟังก์ชันช่วยจองห้องลง Supabase และส่งอีเมลยืนยันจริง
-async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkOut }) {
+// ฟังก์ชันช่วยจองห้องลง Supabase และส่งอีเมลยืนยันจริง (รองรับ RLS และสร้างโปรไฟล์ลูกค้าอัตโนมัติ)
+async function executeChatRoomBooking({ userEmail, userToken, roomTypeName, checkIn, checkOut, guestName }) {
   if (!supabase) return { ok: false, reason: 'ไม่พบการเชื่อมต่อฐานข้อมูล' };
   if (!userEmail || userEmail === 'guest') {
     return { ok: false, reason: 'กรุณาเข้าสู่ระบบ (Login) ก่อนทำการจองห้องพักผ่านแชทนะครับ' };
   }
 
-  // 1. ค้นหา customer_id และชื่อลูกค้าจากอีเมลที่ล็อกอินจริง
-  const { data: customer, error: custErr } = await supabase
+  // ใช้ client ที่แนบ Token ของผู้ใช้ เพื่อผ่านสิทธิ์ RLS
+  const db = userToken
+    ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+        global: { headers: { Authorization: `Bearer ${userToken}` } },
+        auth: { persistSession: false },
+      })
+    : supabase;
+
+  // 1. ค้นหาลูกค้าในตาราง customers (ไม่สนตัวพิมพ์เล็ก-ใหญ่)
+  let { data: customer } = await db
     .from('customers')
     .select('customer_id, name, email')
-    .eq('email', userEmail)
-    .maybeSingle();
-
-  if (custErr || !customer) {
-    return { ok: false, reason: 'ไม่พบข้อมูลบัญชีลูกค้าในระบบ กรุณาสมัครสมาชิกหรือตรวจสอบโปรไฟล์ก่อนจองครับ' };
-  }
-
-  // 2. ค้นหาประเภทห้องพัก (room_types)
-  const { data: roomType } = await supabase
-    .from('room_types')
-    .select('room_type_id, type_name, price_per_night')
-    .ilike('type_name', `%${roomTypeName.trim()}%`)
+    .ilike('email', userEmail.trim())
     .limit(1)
     .maybeSingle();
 
+  // หากล็อกอินผ่าน Supabase Auth แล้ว แต่ยังไม่มีแถวในตาราง customers ให้สร้างให้อัตโนมัติ
+  if (!customer) {
+    const fallbackName = (guestName && guestName.trim()) || userEmail.split('@')[0];
+    const { data: newCust, error: createErr } = await db
+      .from('customers')
+      .insert({
+        name: fallbackName,
+        email: userEmail.trim(),
+        phone: '-',
+        password: 'oauth_or_otp_user',
+      })
+      .select('customer_id, name, email')
+      .single();
+
+    if (createErr || !newCust) {
+      return {
+        ok: false,
+        reason: `ไม่สามารถสร้างข้อมูลโปรไฟล์ลูกค้าได้: ${createErr?.message || 'กรุณาตรวจสอบสิทธิ์ RLS'}`,
+      };
+    }
+    customer = newCust;
+  }
+
+  // 2. ค้นหาประเภทห้องพัก (รองรับทั้งชื่อห้องและราคา เช่น "Standard" หรือ "1200")
+  let roomTypeQuery = db.from('room_types').select('room_type_id, type_name, price_per_night');
+  const numericPrice = Number(String(roomTypeName).replace(/[^0-9.]/g, ''));
+  if (numericPrice > 0 && !/[a-zA-Z]/.test(roomTypeName)) {
+    roomTypeQuery = roomTypeQuery.eq('price_per_night', numericPrice);
+  } else {
+    roomTypeQuery = roomTypeQuery.ilike('type_name', `%${roomTypeName.trim()}%`);
+  }
+  const { data: roomType } = await roomTypeQuery.limit(1).maybeSingle();
+
   if (!roomType) {
-    return { ok: false, reason: `ไม่พบประเภทห้องพัก "${roomTypeName}" ในระบบครับ` };
+    return {
+      ok: false,
+      reason: `ไม่พบประเภทห้องพัก "${roomTypeName}" ในระบบครับ (มี Standard, Superior, Deluxe, Family, Suite)`,
+    };
   }
 
   // 3. ตรวจสอบวันที่และคำนวณจำนวนคืน
@@ -48,7 +82,7 @@ async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkO
   }
 
   // 4. หาห้องทั้งหมดในประเภทนี้ และตัดห้องที่ติดจองช่วงวันที่เลือกออก
-  const { data: candidateRooms } = await supabase
+  const { data: candidateRooms } = await db
     .from('rooms')
     .select('room_id, room_number')
     .eq('room_type_id', roomType.room_type_id);
@@ -58,7 +92,7 @@ async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkO
   }
 
   const roomIds = candidateRooms.map((r) => r.room_id);
-  const { data: overlapping } = await supabase
+  const { data: overlapping } = await db
     .from('room_bookings')
     .select('room_id')
     .in('room_id', roomIds)
@@ -70,12 +104,15 @@ async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkO
   const freeRoom = candidateRooms.find((r) => !busyIds.has(r.room_id));
 
   if (!freeRoom) {
-    return { ok: false, reason: `ขออภัยครับ ห้องประเภท ${roomType.type_name} เต็มทั้งหมดในช่วงวันที่ ${checkIn} ถึง ${checkOut} ครับ` };
+    return {
+      ok: false,
+      reason: `ขออภัยครับ ห้องประเภท ${roomType.type_name} เต็มทั้งหมดในช่วงวันที่ ${checkIn} ถึง ${checkOut} ครับ`,
+    };
   }
 
   // 5. บันทึกการจองจริงลงตาราง room_bookings
   const totalAmount = Number(roomType.price_per_night) * nights;
-  const { data: insertedBooking, error: insertErr } = await supabase
+  const { data: insertedBooking, error: insertErr } = await db
     .from('room_bookings')
     .insert({
       customer_id: customer.customer_id,
@@ -124,7 +161,13 @@ async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkO
   };
 }
 
-export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'guest', verifiedAdmin = null) {
+export async function chatWithHotelAI(
+  userPrompt,
+  history = [],
+  userEmail = 'guest',
+  verifiedAdmin = null,
+  userToken = ''
+) {
   try {
     if (!ai) {
       return { reply: 'ขออภัยครับ ระบบ AI ยังไม่ได้ตั้งค่า กรุณาติดต่อผู้ดูแลระบบ', generatedSql: null };
@@ -197,9 +240,9 @@ ${sqlResultContext}`
 - ห้ามพูดคำว่า "สวัสดีค่ะ", "ยินดีต้อนรับสู่ Del Luna" ซ้ำซาก ยกเว้นข้อความแรกสุด
 - กฎสำคัญสำหรับการจองห้องพักผ่านแชท:
   1. ห้ามตอบยืนยันว่าบันทึกการจองสำเร็จด้วยตัวเองเด็ดขาด จนกว่าระบบหลังบ้านจะประมวลผล
-  2. หากลูกค้าต้องการจองห้องพัก ให้ถามข้อมูลให้ครบ 3 อย่าง ได้แก่ (1) ประเภทห้องพัก (Standard, Superior, Deluxe, Family, Suite) (2) วันเช็กอิน (YYYY-MM-DD) และ (3) วันเช็กเอาต์ (YYYY-MM-DD)
+  2. หากลูกค้าต้องการจองห้องพัก ให้ถามข้อมูลให้ครบ 3 อย่าง ได้แก่ (1) ประเภทห้องพัก (Standard, Superior, Deluxe, Family, Suite) หรือราคาต่อคืน (2) วันเช็กอิน (YYYY-MM-DD) และ (3) วันเช็กเอาต์ (YYYY-MM-DD)
   3. เมื่อลูกค้าแจ้งครบทั้ง 3 อย่างแล้ว ให้พิมพ์บรรทัดสุดท้ายต่อท้ายข้อความสั้นๆ ว่า:
-     [BOOKING_INTENT:{"roomType":"ชื่อประเภทห้อง","checkIn":"YYYY-MM-DD","checkOut":"YYYY-MM-DD"}]
+     [BOOKING_INTENT:{"roomType":"ชื่อประเภทห้องหรือราคา","checkIn":"YYYY-MM-DD","checkOut":"YYYY-MM-DD","guestName":"ชื่อผู้จองถ้ามี"}]
 ${roleInstruction}
 
 ข้อมูลบริการสาธารณะของโรงแรม:
@@ -235,9 +278,11 @@ ${roleInstruction}
         const intent = JSON.parse(match[1]);
         const bookingRes = await executeChatRoomBooking({
           userEmail,
+          userToken,
           roomTypeName: intent.roomType,
           checkIn: intent.checkIn,
           checkOut: intent.checkOut,
+          guestName: intent.guestName,
         });
 
         if (bookingRes.ok) {
