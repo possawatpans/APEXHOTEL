@@ -336,7 +336,7 @@ export default function App() {
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), { threshold: 0.12 });
     document.querySelectorAll('.rv:not(.in)').forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [rooms.length]);
+  }, [rooms.length, open]);
 
   const notify = (m) => { setBooking(null); refresh(); setTick((t) => t + 1); setToast(m); setTimeout(() => setToast(''), 7000); };
   const shown = rooms.filter((r) => r.capacity >= stay.guests);

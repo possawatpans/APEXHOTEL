@@ -78,7 +78,7 @@ export default function Menu() {
     setBusy(false);
     if (error) return setErr(error.message);
     setCart({}); setRoom('');
-    setToast(`สั่งอาหารสำเร็จ #${data.order_id} — ห้อง ${room} · ${thb(data.total)} · เสิร์ฟภายใน 25 นาที`);
+    setToast(`สั่งอาหารสำเร็จ #${data.order_id} — ห้อง ${room} · ${thb(data.total)} · รอโรงแรมรับออเดอร์ (ดูสถานะได้ที่โปรไฟล์)`);
     setTimeout(() => setToast(''), 7000);
   };
 

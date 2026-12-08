@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { AdminGate } from './Auth';
+import OrdersTab from './OrdersTab';
 import { LABELS, kindOf, coerce, asText, inferCols, inputType, useSchema } from './dbtools';
 import './Admin.css';
 import './Panel.css';
@@ -34,12 +35,18 @@ function Grid({ cols, rows, actions, empty }) {
 export function Panel({ session }) {
   const [tab, setTab] = useState('data');
   const { schema, auto } = useSchema();
+  const [pend, setPend] = useState(0); // จำนวนออเดอร์อาหารที่รอรับ แสดงบนแท็บ
+  useEffect(() => {
+    const f = () => supabase.from('room_service_orders').select('*', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPend(count ?? 0));
+    f(); const t = setInterval(f, 15000);
+    return () => clearInterval(t);
+  }, []);
   const T = (k, text) => <button className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{text}</button>;
   return (
     <div className="pn">
       <header className="pn-nav">
         <div className="brand"><b>DEL LUNA</b><small>CONCIERGE CONSOLE</small></div>
-        <nav className="pn-tabs">{T('data', 'จัดการข้อมูล (ทุกตาราง)')}{T('reports', 'รายงานสรุป (Views)')}{T('ai', 'AI ผู้ช่วยข้อมูล')}</nav>
+        <nav className="pn-tabs">{T('orders', `ออเดอร์อาหาร${pend ? ` (${pend})` : ''}`)}{T('data', 'จัดการข้อมูล (ทุกตาราง)')}{T('reports', 'รายงานสรุป (Views)')}{T('ai', 'AI ผู้ช่วยข้อมูล')}</nav>
         <div className="pn-user">
           <span className="muted pn-mail">{session.user.email}</span>
           <Link to="/editor" className="btn ghost">SPREADSHEET</Link>
@@ -54,6 +61,7 @@ export function Panel({ session }) {
       </section>
       <div className="pn-body">
         {!auto && <p className="te-note">ยังไม่ได้รัน <b>supabase_editor.sql</b> — ใช้รายชื่อตารางที่กำหนดไว้ก่อน และเดาชนิดคอลัมน์จากแถวแรก</p>}
+        {tab === 'orders' && <OrdersTab />}
         {tab === 'data' && <DataTab schema={schema} />}
         {tab === 'reports' && <ReportsTab schema={schema} />}
         {tab === 'ai' && <AiTab />}
@@ -205,8 +213,11 @@ export function ReportsTab({ schema }) {
   useEffect(() => {
     if (!v) return;
     setErr('');
-    supabase.from(v).select('*').limit(100).then(({ data, error }) => { if (error) { setErr(error.message); setRows([]); } else setRows(data); });
-  }, [v]);
+    const first = views.find((x) => x.name === v)?.columns?.[0]?.name; // เรียงแถวใหม่สุดขึ้นก่อน
+    let qy = supabase.from(v).select('*');
+    if (first) qy = qy.order(first, { ascending: false });
+    qy.limit(300).then(({ data, error }) => { if (error) { setErr(error.message); setRows([]); } else setRows(data); });
+  }, [v]); // eslint-disable-line
 
   const cards = kpi ? [['ห้องทั้งหมด', kpi.total], ['ห้องว่าง', kpi.available], ['มีผู้เข้าพัก', kpi.occupied], ['ปิดซ่อมบำรุง', kpi.maintenance], ['รายได้ที่ชำระแล้ว', thb(kpi.revenue)], ['ลูกค้า · การจองห้อง', `${kpi.customers} · ${kpi.bookings}`]] : [];
   return (
