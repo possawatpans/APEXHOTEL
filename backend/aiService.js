@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { supabase } from './db.js';
+import { sendBookingConfirmationEmail } from './emailService.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -7,6 +8,121 @@ dotenv.config();
 const ai = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
+
+// ฟังก์ชันช่วยจองห้องลง Supabase และส่งอีเมลยืนยันจริง
+async function executeChatRoomBooking({ userEmail, roomTypeName, checkIn, checkOut }) {
+  if (!supabase) return { ok: false, reason: 'ไม่พบการเชื่อมต่อฐานข้อมูล' };
+  if (!userEmail || userEmail === 'guest') {
+    return { ok: false, reason: 'กรุณาเข้าสู่ระบบ (Login) ก่อนทำการจองห้องพักผ่านแชทนะครับ' };
+  }
+
+  // 1. ค้นหา customer_id และชื่อลูกค้าจากอีเมลที่ล็อกอินจริง
+  const { data: customer, error: custErr } = await supabase
+    .from('customers')
+    .select('customer_id, name, email')
+    .eq('email', userEmail)
+    .maybeSingle();
+
+  if (custErr || !customer) {
+    return { ok: false, reason: 'ไม่พบข้อมูลบัญชีลูกค้าในระบบ กรุณาสมัครสมาชิกหรือตรวจสอบโปรไฟล์ก่อนจองครับ' };
+  }
+
+  // 2. ค้นหาประเภทห้องพัก (room_types)
+  const { data: roomType } = await supabase
+    .from('room_types')
+    .select('room_type_id, type_name, price_per_night')
+    .ilike('type_name', `%${roomTypeName.trim()}%`)
+    .limit(1)
+    .maybeSingle();
+
+  if (!roomType) {
+    return { ok: false, reason: `ไม่พบประเภทห้องพัก "${roomTypeName}" ในระบบครับ` };
+  }
+
+  // 3. ตรวจสอบวันที่และคำนวณจำนวนคืน
+  const start = new Date(checkIn);
+  const end = new Date(checkOut);
+  const nights = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+  if (isNaN(nights) || nights <= 0) {
+    return { ok: false, reason: 'วันที่เช็กอินและเช็กเอาต์ไม่ถูกต้อง กรุณาระบุวันเช็กเอาต์หลังวันเช็กอินครับ' };
+  }
+
+  // 4. หาห้องทั้งหมดในประเภทนี้ และตัดห้องที่ติดจองช่วงวันที่เลือกออก
+  const { data: candidateRooms } = await supabase
+    .from('rooms')
+    .select('room_id, room_number')
+    .eq('room_type_id', roomType.room_type_id);
+
+  if (!candidateRooms || candidateRooms.length === 0) {
+    return { ok: false, reason: `ไม่มีห้องพักประเภท ${roomType.type_name} ในระบบครับ` };
+  }
+
+  const roomIds = candidateRooms.map((r) => r.room_id);
+  const { data: overlapping } = await supabase
+    .from('room_bookings')
+    .select('room_id')
+    .in('room_id', roomIds)
+    .neq('status', 'cancelled')
+    .lt('check_in', checkOut)
+    .gt('check_out', checkIn);
+
+  const busyIds = new Set((overlapping || []).map((b) => b.room_id));
+  const freeRoom = candidateRooms.find((r) => !busyIds.has(r.room_id));
+
+  if (!freeRoom) {
+    return { ok: false, reason: `ขออภัยครับ ห้องประเภท ${roomType.type_name} เต็มทั้งหมดในช่วงวันที่ ${checkIn} ถึง ${checkOut} ครับ` };
+  }
+
+  // 5. บันทึกการจองจริงลงตาราง room_bookings
+  const totalAmount = Number(roomType.price_per_night) * nights;
+  const { data: insertedBooking, error: insertErr } = await supabase
+    .from('room_bookings')
+    .insert({
+      customer_id: customer.customer_id,
+      room_id: freeRoom.room_id,
+      check_in: checkIn,
+      check_out: checkOut,
+      status: 'confirmed',
+      total_amount: totalAmount,
+    })
+    .select('booking_id')
+    .single();
+
+  if (insertErr) {
+    console.error('Chat booking insert error:', insertErr);
+    return { ok: false, reason: `บันทึกข้อมูลไม่สำเร็จ: ${insertErr.message}` };
+  }
+
+  // 6. ส่งอีเมลยืนยันการจองเข้า Gmail ทันที
+  let emailSent = false;
+  try {
+    await sendBookingConfirmationEmail(customer.email, {
+      booking_id: insertedBooking.booking_id,
+      customer_name: customer.name,
+      email: customer.email,
+      room_number: freeRoom.room_number,
+      type_name: roomType.type_name,
+      check_in: checkIn,
+      check_out: checkOut,
+      total_amount: totalAmount,
+      status: 'confirmed',
+    });
+    emailSent = true;
+  } catch (mailErr) {
+    console.error('Chat booking email error:', mailErr.message);
+  }
+
+  return {
+    ok: true,
+    bookingId: insertedBooking.booking_id,
+    roomNumber: freeRoom.room_number,
+    roomType: roomType.type_name,
+    nights,
+    totalAmount,
+    emailSent,
+    email: customer.email,
+  };
+}
 
 export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'guest', verifiedAdmin = null) {
   try {
@@ -19,8 +135,6 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
     let tourPackages = [];
 
     if (supabase) {
-      // 1. สิทธิ์ Admin: ถ้า server ตรวจ token มาแล้ว (verifiedAdmin) ให้เชื่อค่านั้น ไม่เชื่ออีเมลที่ client ส่งมาเอง
-      //    (ระบบเดิม: ค้นจากตาราง admin_emails ยังอยู่ ใช้เป็น fallback เมื่อไม่ได้ส่ง verifiedAdmin)
       if (verifiedAdmin !== null) isAdmin = verifiedAdmin === true;
       else if (userEmail && userEmail !== 'guest') {
         const { data: adminData } = await supabase
@@ -31,7 +145,6 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
         if (adminData) isAdmin = true;
       }
 
-      // 2. ดึงข้อมูลสาธารณะสำหรับลูกค้าทั่วไป (ห้องพักและแพ็กเกจทัวร์)
       const [roomsRes, toursRes] = await Promise.all([
         supabase.from('room_types').select('type_name, price_per_night, max_capacity, description'),
         supabase.from('tour_packages').select('package_name, destination, duration_hours, price, max_capacity'),
@@ -44,7 +157,7 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
     let generatedSql = null;
     let sqlResultContext = '';
 
-    // 3. หากเป็น Admin ให้สร้าง SQL วิเคราะห์ข้อมูลผ่าน exec_read_only_sql
+    // หากเป็น Admin ให้สร้าง SQL วิเคราะห์ข้อมูลผ่าน exec_read_only_sql
     if (isAdmin) {
       const sqlGenPrompt = `คุณคือผู้เชี่ยวชาญ PostgreSQL ของโรงแรม Del Luna Hotel
 จากคำถามของผู้ดูแลระบบ: "${userPrompt}"
@@ -73,16 +186,20 @@ export async function chatWithHotelAI(userPrompt, history = [], userEmail = 'gue
       }
     }
 
-    // 4. ตั้งค่า System Instruction แยกตามบทบาท
     const roleInstruction = isAdmin
       ? `สถานะผู้ใช้: ผู้ดูแลระบบ (ADMIN - ${userEmail}) สามารถดูสถิติ รายได้ และข้อมูลภายในทั้งหมดได้
 ${sqlResultContext}`
-      : `สถานะผู้ใช้: ลูกค้าทั่วไป (GUEST / CUSTOMER)
+      : `สถานะผู้ใช้: ลูกค้าทั่วไป (${userEmail})
 กฎความปลอดภัยสำคัญ: ห้ามเปิดเผยข้อมูลรายได้รวม ยอดขาย สถิติภายใน รายชื่อลูกค้าคนอื่น หรือข้อมูลพนักงานเด็ดขาด หากถูกถามเรื่องเหล่านี้ให้ปฏิเสธอย่างสุภาพว่า "ขออภัยครับ ข้อมูลสถิติและข้อมูลภายในสงวนสิทธิ์เฉพาะผู้ดูแลระบบเท่านั้น"`;
 
-    const systemInstruction = `คุณคือผู้ช่วย AI ประจำโรงแรม Del Luna Hotel
+    const systemInstruction = `คุณคือผู้ช่วย AI ประจำโรงแรม Del Luna Hotel (วันนี้คือปี 2026)
 - พูดคุยตอบคำถามเป็นกันเอง สั้นกระชับ และเป็นธรรมชาติ
 - ห้ามพูดคำว่า "สวัสดีค่ะ", "ยินดีต้อนรับสู่ Del Luna" ซ้ำซาก ยกเว้นข้อความแรกสุด
+- กฎสำคัญสำหรับการจองห้องพักผ่านแชท:
+  1. ห้ามตอบยืนยันว่าบันทึกการจองสำเร็จด้วยตัวเองเด็ดขาด จนกว่าระบบหลังบ้านจะประมวลผล
+  2. หากลูกค้าต้องการจองห้องพัก ให้ถามข้อมูลให้ครบ 3 อย่าง ได้แก่ (1) ประเภทห้องพัก (Standard, Superior, Deluxe, Family, Suite) (2) วันเช็กอิน (YYYY-MM-DD) และ (3) วันเช็กเอาต์ (YYYY-MM-DD)
+  3. เมื่อลูกค้าแจ้งครบทั้ง 3 อย่างแล้ว ให้พิมพ์บรรทัดสุดท้ายต่อท้ายข้อความสั้นๆ ว่า:
+     [BOOKING_INTENT:{"roomType":"ชื่อประเภทห้อง","checkIn":"YYYY-MM-DD","checkOut":"YYYY-MM-DD"}]
 ${roleInstruction}
 
 ข้อมูลบริการสาธารณะของโรงแรม:
@@ -108,7 +225,41 @@ ${roleInstruction}
     });
 
     const result = await chat.sendMessage({ message: userPrompt });
-    return { reply: result.text, generatedSql };
+    let finalReply = result.text || '';
+
+    // ตรวจจับแท็ก [BOOKING_INTENT:{...}] เพื่อบันทึกลง Supabase และส่งเมลจริง
+    const match = finalReply.match(/\[BOOKING_INTENT:(\{.*?\})\]/s);
+    if (match) {
+      finalReply = finalReply.replace(match[0], '').trim();
+      try {
+        const intent = JSON.parse(match[1]);
+        const bookingRes = await executeChatRoomBooking({
+          userEmail,
+          roomTypeName: intent.roomType,
+          checkIn: intent.checkIn,
+          checkOut: intent.checkOut,
+        });
+
+        if (bookingRes.ok) {
+          generatedSql = `INSERT INTO room_bookings (room_id, check_in, check_out, total_amount) -- Booking #${bookingRes.bookingId}`;
+          finalReply =
+            `ดำเนินการจองห้องพักให้เรียบร้อยแล้วครับ!\n` +
+            `• รหัสการจอง: #${bookingRes.bookingId}\n` +
+            `• ประเภทห้อง: ${bookingRes.roomType} (ห้อง ${bookingRes.roomNumber})\n` +
+            `• เข้าพัก: ${intent.checkIn} ถึง ${intent.checkOut} (${bookingRes.nights} คืน)\n` +
+            `• ยอดรวมทั้งสิ้น: ${bookingRes.totalAmount.toLocaleString()} บาท\n` +
+            (bookingRes.emailSent
+              ? `• ส่งใบยืนยันการจองไปยังอีเมล ${bookingRes.email} เรียบร้อยแล้วครับ`
+              : `• บันทึกข้อมูลลงระบบเรียบร้อยแล้ว (ตรวจสอบได้ที่หน้าโปรไฟล์ครับ)`);
+        } else {
+          finalReply = bookingRes.reason;
+        }
+      } catch (parseErr) {
+        console.error('Booking intent parse error:', parseErr);
+      }
+    }
+
+    return { reply: finalReply, generatedSql };
   } catch (error) {
     console.error('AI Service Error:', error);
     return { reply: 'ขออภัยครับ ขณะนี้ระบบ AI ไม่สามารถประมวลผลได้ กรุณาลองใหม่อีกครั้ง', generatedSql: null };
