@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
 import { CarMedia } from './media';
+import { useAccess } from './access';
 import './App.css';
 
 const img = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
@@ -34,10 +35,12 @@ const Modal = ({ onClose, narrow, children }) => (
   <div className="modal-bg" onClick={onClose}><div className={`modal ${narrow ? 'narrow' : ''}`} onClick={(e) => e.stopPropagation()}><button className="x" onClick={onClose}>×</button>{children}</div></div>
 );
 
-function BookingModal({ room, stay, user, token, onClose, onDone }) {
+function BookingModal({ room, stay, user, token, onClose, onDone, onPaid }) {
   const [f, setF] = useState({ name: user?.user_metadata?.full_name || '', phone: '', in: stay.in, out: stay.out });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null); // หลังจองสำเร็จ → ขั้นชำระเงินมัดจำ
+  const [method, setMethod] = useState('credit_card');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const n = nights(f.in, f.out), total = n * room.price_per_night;
   const [left, setLeft] = useState(null); // จำนวนห้องว่างของประเภทนี้ในช่วงวันที่เลือก (null = ยังไม่ทราบ)
@@ -72,8 +75,38 @@ function BookingModal({ room, stay, user, token, onClose, onDone }) {
       if (!r.ok) mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)';
     } catch { mail = ' · (ส่งอีเมลยืนยันไม่สำเร็จ แต่การจองถูกบันทึกแล้ว)'; }
     setBusy(false);
-    onDone(`จองห้องสำเร็จ #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}${mail}`);
+    setDone({ id: data.booking_id, msg: `จองห้องสำเร็จ #${data.booking_id} — ${room.name}, ห้อง ${data.room_number}, ${data.nights} คืน · ${thb(data.total)}${mail}`, total: data.total });
   };
+  // ชำระเงินมัดจำ → ปลดล็อกบริการอื่น
+  const pay = async () => {
+    setBusy(true); setErr('');
+    const { data, error } = await supabase.rpc('pay_my_bill', { p_items: [{ type: 'room', id: done.id }], p_method: method });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    await onPaid?.();
+    onDone(`ชำระเงินสำเร็จ ${thb(data?.total ?? done.total)} — ปลดล็อกบริการรถ ทัวร์ และสั่งอาหารแล้ว`);
+  };
+  // ปิดโดยยังไม่จ่าย: การจองยังอยู่ ไปชำระต่อได้ที่โปรไฟล์ > ค่าใช้จ่าย
+  const later = () => onDone(`${done.msg} · ยังไม่ได้ชำระเงิน — ชำระได้ที่โปรไฟล์ > ค่าใช้จ่าย เพื่อปลดล็อกบริการอื่น`);
+  if (done) return (
+    <Modal onClose={later}>
+      <div className="m-img" style={{ backgroundImage: `url(${room.image_url})` }}><b>{room.name}</b></div>
+      <div className="m-form">
+        <span className="eyebrow">ชำระเงินมัดจำ</span>
+        <p className="auth-ok">{done.msg}</p>
+        <p className="muted">ชำระเงินเพื่อยืนยันการจอง แล้วระบบจะเปิดบริการจองรถ จองทัวร์ และสั่งอาหารให้</p>
+        <label className="fld"><span>วิธีชำระ</span>
+          <select value={method} onChange={(e) => setMethod(e.target.value)}>
+            <option value="credit_card">บัตรเครดิต</option>
+            <option value="bank_transfer">โอนเงิน</option>
+          </select></label>
+        <div className="sum"><span>ยอดที่ต้องชำระ</span><b>{thb(done.total)}</b></div>
+        {err && <p className="ad-err">{err}</p>}
+        <button className="btn fill" disabled={busy} onClick={pay}>{busy ? '…' : 'ชำระเงิน'}</button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={later}>ไว้ทีหลัง</button>
+      </div>
+    </Modal>
+  );
   return (
     <Modal onClose={onClose}>
       <div className="m-img" style={{ backgroundImage: `url(${room.image_url})` }}><b>{room.name}</b></div>
@@ -276,6 +309,8 @@ export default function App() {
   const [booking, setBooking] = useState(null);
   const [toast, setToast] = useState('');
   const { session, isAdmin } = useAuth();
+  const { unlocked, refresh } = useAccess(session);
+  const open = unlocked === true; // ปลดล็อกบริการอื่นหลังจ่ายมัดจำห้องแล้วเท่านั้น
   const [authOpen, setAuthOpen] = useState(false);
   const [avail, setAvail] = useState(null); // { room_type_id: จำนวนห้องว่าง } เมื่อเลือกวันที่แล้ว
   const [tick, setTick] = useState(0);
@@ -303,7 +338,7 @@ export default function App() {
     return () => io.disconnect();
   }, [rooms.length]);
 
-  const notify = (m) => { setBooking(null); setTick((t) => t + 1); setToast(m); setTimeout(() => setToast(''), 7000); };
+  const notify = (m) => { setBooking(null); refresh(); setTick((t) => t + 1); setToast(m); setTimeout(() => setToast(''), 7000); };
   const shown = rooms.filter((r) => r.capacity >= stay.guests);
   const left = (r) => (avail ? avail[r.id] ?? 0 : null);
 
@@ -311,7 +346,7 @@ export default function App() {
     <div className="app">
       <header className={`nav ${solid ? 'solid' : ''}`}>
         <a href="#top" className="brand"><b>DEL LUNA</b><small>HOTEL</small></a>
-        <nav><a href="#suites">จองห้อง</a><a href="#chauffeur">จองรถ</a><a href="#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
+        <nav><a href="#suites">จองห้อง</a>{open && <><a href="#chauffeur">จองรถ</a><a href="#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></>}</nav>
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
@@ -339,10 +374,14 @@ export default function App() {
       </section>
 
       <section className="quick">
-        <a href="#suites" className="qa rv"><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก ยืนยันได้ทันที</p><i>→</i></a>
-        <a href="#chauffeur" className="qa rv"><h3>จองรถ</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
-        <a href="#tours" className="qa rv"><h3>จองทัวร์</h3><p>แพ็กเกจเที่ยวพร้อมไกด์ท้องถิ่น เลือกวันได้เอง</p><i>→</i></a>
-        <Link to="/menu" className="qa rv"><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
+        <a href="#suites" className="qa rv"><h3>จองห้องพัก</h3><p>เลือกห้อง เลือกวันเข้าพัก แล้วชำระเงินมัดจำเพื่อยืนยัน</p><i>→</i></a>
+        {open ? <>
+          <a href="#chauffeur" className="qa rv"><h3>จองรถ</h3><p>รถหรูพร้อมคนขับส่วนตัว รับ-ส่งทั่วกรุงเทพฯ</p><i>→</i></a>
+          <a href="#tours" className="qa rv"><h3>จองทัวร์</h3><p>แพ็กเกจเที่ยวพร้อมไกด์ท้องถิ่น เลือกวันได้เอง</p><i>→</i></a>
+          <Link to="/menu" className="qa rv"><h3>สั่งอาหาร</h3><p>รูมเซอร์วิส เสิร์ฟถึงห้องพักของคุณ</p><i>→</i></Link>
+        </> : (
+          <div className="qa rv" style={{ cursor: 'default' }}><h3>บริการเสริม</h3><p>จองรถ ทัวร์ และสั่งอาหาร จะเปิดให้ใช้หลังจองห้องและชำระเงินมัดจำแล้ว</p></div>
+        )}
       </section>
 
       <div className="marquee"><div>{Array(6).fill('DEL LUNA HOTEL ✦ LUXURY HOTEL ✦ BANGKOK ✦ BEYOND ORDINARY ✦ ').join('')}</div></div>
@@ -366,9 +405,11 @@ export default function App() {
         </div>
       </section>
 
-      <Chauffeur session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
-      <Tours session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
-      <DiningTeaser />
+      {open && <>
+        <Chauffeur session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
+        <Tours session={session} onAuth={() => setAuthOpen(true)} onDone={notify} />
+        <DiningTeaser />
+      </>}
 
       <section id="experiences" className="sec">
         <Head eyebrow="THE DEL LUNA EXPERIENCE" title="Curated" em="Privileges" />
@@ -381,7 +422,7 @@ export default function App() {
         <Link to="/admin" className="staff">สำหรับเจ้าหน้าที่</Link>
       </footer>
 
-      {booking && <BookingModal room={booking} stay={stay} user={session?.user} token={session?.access_token} onClose={() => setBooking(null)} onDone={notify} />}
+      {booking && <BookingModal room={booking} stay={stay} user={session?.user} token={session?.access_token} onClose={() => setBooking(null)} onDone={notify} onPaid={refresh} />}
       {authOpen && !session && <Modal narrow onClose={() => setAuthOpen(false)}><AuthForm onDone={() => setAuthOpen(false)} /></Modal>}
       {toast && <div className="toast"><span>✦</span>{toast}</div>}
       <ChatWidget />

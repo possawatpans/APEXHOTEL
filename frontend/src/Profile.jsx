@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
+import { useAccess } from './access';
 import './App.css';
 import './Profile.css';
 
@@ -18,6 +19,7 @@ const Badge = ({ s }) => { const [t, c] = STATUS[String(s || '').toLowerCase()] 
 
 export default function Profile() {
   const { session, isAdmin } = useAuth();
+  const { unlocked } = useAccess(session);
   const [data, setData] = useState(null);
   const [loadErr, setLoadErr] = useState('');
   const [tab, setTab] = useState('rooms');
@@ -98,7 +100,7 @@ export default function Profile() {
   const nav = (
     <header className="nav solid">
       <Link to="/" className="brand"><b>DEL LUNA</b><small>HOTEL</small></Link>
-      <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></nav>
+      <nav><a href="/#suites">จองห้อง</a>{unlocked === true && <><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu">สั่งอาหาร</Link></>}</nav>
       <div className="nav-r">
         {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
         {session && <><Avatar user={session.user} to="/profile" /><button className="btn ghost" onClick={() => supabase.auth.signOut()}>ออกจากระบบ</button></>}

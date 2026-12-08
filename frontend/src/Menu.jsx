@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import ChatWidget from './components/ChatWidget';
 import { Pic, foodImage } from './media';
+import { useAccess } from './access';
 import './App.css';
 import './Menu.css';
 
@@ -11,6 +12,7 @@ const thb = (n) => '฿' + Number(n || 0).toLocaleString();
 
 export default function Menu() {
   const { session, isAdmin } = useAuth();
+  const { unlocked } = useAccess(session);
   const [items, setItems] = useState(null); // null = กำลังโหลด
   const [loadErr, setLoadErr] = useState('');
   const [cat, setCat] = useState('ทั้งหมด');
@@ -84,7 +86,7 @@ export default function Menu() {
     <div className="app menu-page">
       <header className={`nav ${solid ? 'solid' : ''}`}>
         <Link to="/" className="brand"><b>DEL LUNA</b><small>HOTEL</small></Link>
-        <nav><a href="/#suites">จองห้อง</a><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu" className="cur">สั่งอาหาร</Link></nav>
+        <nav><a href="/#suites">จองห้อง</a>{unlocked === true && <><a href="/#chauffeur">จองรถ</a><a href="/#tours">จองทัวร์</a><Link to="/menu" className="cur">สั่งอาหาร</Link></>}</nav>
         <div className="nav-r">
           {isAdmin && <Link to="/admin" className="btn ghost">ผู้ดูแลระบบ</Link>}
           {session
@@ -93,6 +95,21 @@ export default function Menu() {
         </div>
       </header>
 
+      {unlocked !== true ? (
+        <main className="menu-main">
+          <div className="head">
+            <span className="eyebrow">IN-ROOM DINING · รูมเซอร์วิส</span>
+            <h2>{unlocked === null ? 'กำลังตรวจสอบสิทธิ์…' : <>สั่งอาหารได้หลัง<em>จองห้องและชำระมัดจำ</em></>}</h2><i className="rule" />
+          </div>
+          {unlocked === false && (
+            <div className="menu-teaser">
+              <p>เมนูรูมเซอร์วิสจะเปิดให้ผู้เข้าพักที่จองห้องและชำระเงินมัดจำแล้วเท่านั้น</p>
+              <Link to="/#suites" className="btn fill">ไปจองห้องพัก →</Link>
+              {!session && <button className="btn ghost" onClick={() => setAuthOpen(true)}>เข้าสู่ระบบ</button>}
+            </div>
+          )}
+        </main>
+      ) : (
       <main className="menu-main">
         <div className="head">
           <span className="eyebrow">IN-ROOM DINING · รูมเซอร์วิส</span>
@@ -153,6 +170,7 @@ export default function Menu() {
           </form>
         </div>
       </main>
+      )}
 
       <footer>
         <Link to="/" className="brand"><b>DEL LUNA</b><small>HOTEL</small></Link>
