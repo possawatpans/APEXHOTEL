@@ -9,7 +9,6 @@ import './Admin.css';
 import './Panel.css';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://apexhotel-lemon.vercel.app';
-const thb = (n) => '฿' + Number(n || 0).toLocaleString();
 const lab = (n) => (LABELS[n] ? `${n} (${LABELS[n]})` : n);
 const short = (t) => t.replace('timestamp with time zone', 'timestamptz').replace('character varying', 'varchar');
 const fmt = (v) => v == null ? <i className="nul">—</i>
@@ -196,22 +195,8 @@ export function ReportsTab({ schema }) {
   const [v, setV] = useState('');
   const [rows, setRows] = useState([]);
   const [err, setErr] = useState('');
-  const [kpi, setKpi] = useState(null);
 
   useEffect(() => { if (!v && views.length) setV(views[0].name); }, [schema]); // eslint-disable-line
-  useEffect(() => {
-    (async () => {
-      const [rm, pay, cu, bk] = await Promise.all([
-        supabase.from('rooms').select('status'),
-        supabase.from('payments').select('amount,status'),
-        supabase.from('customers').select('*', { count: 'exact', head: true }),
-        supabase.from('room_bookings').select('*', { count: 'exact', head: true }),
-      ]);
-      const s = { total: 0, available: 0, occupied: 0, maintenance: 0 };
-      (rm.data || []).forEach((r) => { s.total++; if (s[r.status] !== undefined) s[r.status]++; });
-      setKpi({ ...s, revenue: (pay.data || []).filter((p) => p.status === 'paid').reduce((a, p) => a + Number(p.amount || 0), 0), customers: cu.count ?? 0, bookings: bk.count ?? 0 });
-    })();
-  }, []);
   useEffect(() => {
     if (!v) return;
     setErr('');
@@ -221,13 +206,8 @@ export function ReportsTab({ schema }) {
     qy.limit(300).then(({ data, error }) => { if (error) { setErr(error.message); setRows([]); } else setRows(data); });
   }, [v]); // eslint-disable-line
 
-  const cards = kpi ? [['ห้องทั้งหมด', kpi.total], ['ห้องว่าง', kpi.available], ['มีผู้เข้าพัก', kpi.occupied], ['ปิดซ่อมบำรุง', kpi.maintenance], ['รายได้ที่ชำระแล้ว', thb(kpi.revenue)], ['ลูกค้า · การจองห้อง', `${kpi.customers} · ${kpi.bookings}`]] : [];
   return (
     <>
-      <section className="pn-card">
-        <div className="pn-card-h"><div><h2>ภาพรวม <em>(Overview)</em></h2><p>ตัวเลขสำคัญของโรงแรมแบบเรียลไทม์</p></div></div>
-        <div className="pn-kpi">{cards.map(([l, n]) => <div key={l}><small>{l}</small><b>{n}</b></div>)}{!kpi && <p className="muted">กำลังโหลด…</p>}</div>
-      </section>
       <section className="pn-card">
         <div className="pn-card-h"><div><h2>รายงานสรุป <em>({views.length} Views)</em></h2><p>มุมมองข้อมูลสำเร็จรูปจากฐานข้อมูล (อ่านอย่างเดียว)</p></div></div>
         <div className="pn-pills">{views.map((x) => <button key={x.name} className={x.name === v ? 'on' : ''} onClick={() => setV(x.name)}>{LABELS[x.name] || x.name}</button>)}</div>
