@@ -12,7 +12,7 @@ const getSid = () => {
   } catch { return null; }
 };
 
-const GREETING = 'สวัสดีครับ Del Luna AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก หรือบริการของโรงแรมได้เลยครับ';
+const GREETING = 'สวัสดีครับ Del Luna AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก บริการจองรถ ทัวร์ และอาหารได้ตามสะดวกเลยนะครับ';
 const ERROR_TEXT = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้';
 
 export default function ChatWidget() {
