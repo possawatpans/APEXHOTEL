@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { AdminGate } from './Auth';
 import OrdersTab from './OrdersTab';
+import Dashboard from './Dashboard';
 import { LABELS, kindOf, coerce, asText, inferCols, inputType, useSchema } from './dbtools';
 import './Admin.css';
 import './Panel.css';
@@ -33,7 +34,7 @@ function Grid({ cols, rows, actions, empty }) {
 }
 
 export function Panel({ session }) {
-  const [tab, setTab] = useState('data');
+  const [tab, setTab] = useState('dashboard');
   const { schema, auto } = useSchema();
   const [pend, setPend] = useState(0); // จำนวนออเดอร์อาหารที่รอรับ แสดงบนแท็บ
   useEffect(() => {
@@ -46,7 +47,7 @@ export function Panel({ session }) {
     <div className="pn">
       <header className="pn-nav">
         <div className="brand"><b>DEL LUNA</b><small>CONCIERGE CONSOLE</small></div>
-        <nav className="pn-tabs">{T('orders', `ออเดอร์อาหาร${pend ? ` (${pend})` : ''}`)}{T('data', 'จัดการข้อมูล (ทุกตาราง)')}{T('reports', 'รายงานสรุป (Views)')}{T('ai', 'AI ผู้ช่วยข้อมูล')}</nav>
+        <nav className="pn-tabs">{T('dashboard', 'แดชบอร์ด')}{T('orders', `ออเดอร์อาหาร${pend ? ` (${pend})` : ''}`)}{T('data', 'จัดการข้อมูล (ทุกตาราง)')}{T('reports', 'รายงานสรุป (Views)')}{T('ai', 'AI ผู้ช่วยข้อมูล')}</nav>
         <div className="pn-user">
           <span className="muted pn-mail">{session.user.email}</span>
           <Link to="/editor" className="btn ghost">SPREADSHEET</Link>
@@ -61,6 +62,7 @@ export function Panel({ session }) {
       </section>
       <div className="pn-body">
         {!auto && <p className="te-note">ยังไม่ได้รัน <b>supabase_editor.sql</b> — ใช้รายชื่อตารางที่กำหนดไว้ก่อน และเดาชนิดคอลัมน์จากแถวแรก</p>}
+        {tab === 'dashboard' && <Dashboard />}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'data' && <DataTab schema={schema} />}
         {tab === 'reports' && <ReportsTab schema={schema} />}
