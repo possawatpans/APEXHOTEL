@@ -13,15 +13,37 @@ const getSid = () => {
 };
 
 const GREETING = 'สวัสดีครับ Del Luna AI Assistant ยินดีให้บริการ สอบถามข้อมูลห้องพัก บริการจองรถ ทัวร์ และอาหารได้ตามสะดวกเลยนะครับ';
-const ERROR_TEXT = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้';
+const ERROR_TEXT = 'ขออภัยครับ ไม่สามารถติดต่อเซิร์ฟเวอร์ AI ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งนะครับ';
+const GREETING_MSG = { sender: 'ai', text: GREETING, skipHistory: true };
+const MAX_SAVED = 60;
+
+// เก็บประวัติแชตแยกตามผู้ใช้ (อีเมล หรือ guest) เพื่อไม่ให้ประวัติของคนหนึ่งไปโผล่ให้อีกคนบนเครื่องเดียวกัน
+const storeKey = (who) => `apex_chat_msgs:${who}`;
+const loadMessages = (who) => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(storeKey(who)) || '[]');
+    const list = Array.isArray(raw)
+      ? raw.filter((m) => m && typeof m.text === 'string' && (m.sender === 'user' || m.sender === 'ai') && !m.skipHistory)
+      : [];
+    return [GREETING_MSG, ...list];
+  } catch { return [GREETING_MSG]; }
+};
+const saveMessages = (who, list) => {
+  try {
+    const keep = list.filter((m) => !m.skipHistory).slice(-MAX_SAVED);
+    localStorage.setItem(storeKey(who), JSON.stringify(keep));
+  } catch { /* พื้นที่เต็มหรือปิดการเก็บข้อมูล: ข้ามได้ */ }
+};
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [messages, setMessages] = useState([
-    { sender: 'ai', text: GREETING, skipHistory: true }
-  ]);
+  // key = ผู้ใช้ที่เจ้าของประวัติแชตนี้ (null = ยังไม่รู้ว่าใครล็อกอินอยู่ จึงยังไม่บันทึกทับ)
+  const [chat, setChat] = useState({ key: null, list: [GREETING_MSG] });
+  const messages = chat.list;
+  const setMessages = (fn) =>
+    setChat((c) => ({ ...c, list: typeof fn === 'function' ? fn(c.list) : fn }));
 
   const messagesEndRef = useRef(null);
 
@@ -35,6 +57,31 @@ export default function ChatWidget() {
       scrollToBottom();
     }
   }, [messages, isOpen]);
+
+  // รู้ว่าใครล็อกอินอยู่ แล้วโหลดประวัติแชตของคนนั้นกลับมาหลังรีเฟรช
+  useEffect(() => {
+    let alive = true;
+    const apply = (who) => setChat((c) => (c.key === who ? c : { key: who, list: loadMessages(who) }));
+    supabase.auth.getSession().then(({ data }) => {
+      if (alive) apply(data.session?.user?.email || 'guest');
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      apply(session?.user?.email || 'guest');
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
+  }, []);
+
+  // บันทึกประวัติทุกครั้งที่ข้อความเปลี่ยน
+  useEffect(() => {
+    if (chat.key) saveMessages(chat.key, chat.list);
+  }, [chat]);
+
+  const clearChat = () => {
+    if (chat.key) {
+      try { localStorage.removeItem(storeKey(chat.key)); } catch { /* ignore */ }
+      setChat({ key: chat.key, list: [GREETING_MSG] });
+    }
+  };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -143,6 +190,21 @@ export default function ChatWidget() {
             }}
           >
             <span>Del Luna Hotel AI</span>
+            <button
+              onClick={clearChat}
+              title="ล้างประวัติแชต"
+              style={{
+                marginLeft: 'auto',
+                marginRight: '12px',
+                background: 'none',
+                border: 'none',
+                color: '#888',
+                fontSize: '12px',
+                cursor: 'pointer'
+              }}
+            >
+              ล้างแชต
+            </button>
             <button
               onClick={() => setIsOpen(false)}
               style={{
