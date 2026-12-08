@@ -10,8 +10,10 @@ const dShort = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLoca
 const dTime = (d) => (d ? new Date(d).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
 const STATUS = {
   confirmed: ['ยืนยันแล้ว', 'ok'], pending: ['รอดำเนินการ', 'wait'], checked_in: ['เช็คอินแล้ว', 'ok'],
-  completed: ['เสร็จสิ้น', 'done'], checked_out: ['เช็คเอาท์แล้ว', 'done'], cancelled: ['ยกเลิกแล้ว', 'bad'], canceled: ['ยกเลิกแล้ว', 'bad'],
+  completed: ['เสร็จสิ้น', 'done'], preparing: ['กำลังเตรียม', 'wait'], delivered: ['เสิร์ฟแล้ว', 'done'], checked_out: ['เช็คเอาท์แล้ว', 'done'], cancelled: ['ยกเลิกแล้ว', 'bad'], canceled: ['ยกเลิกแล้ว', 'bad'],
 };
+const TYPE = { room: 'ค่าห้องพัก', car: 'ค่าเช่ารถ', tour: 'ค่าทัวร์', food: 'ค่าอาหาร' };
+const METHODS = { credit_card: 'บัตรเครดิต', bank_transfer: 'โอนเงิน', cash: 'เงินสด (ชำระที่เคาน์เตอร์)' };
 const Badge = ({ s }) => { const [t, c] = STATUS[String(s || '').toLowerCase()] || [s || '-', 'wait']; return <span className={`badge ${c}`}>{t}</span>; };
 
 export default function Profile() {
@@ -24,6 +26,8 @@ export default function Profile() {
   const [msg, setMsg] = useState({ t: '', ok: true });
   const fileRef = useRef(null);
   const [upBusy, setUpBusy] = useState(false);
+  const [sel, setSel] = useState({});          // รายการที่ติ๊กเลือกชำระ `${type}:${id}`
+  const [method, setMethod] = useState('credit_card');
 
   // ย่อรูปเป็น 256×256 (ครอปกลาง) แล้วอัปโหลดเข้า Storage bucket 'avatars' → เก็บ URL ไว้ใน user_metadata
   const onPick = async (e) => {
@@ -49,18 +53,22 @@ export default function Profile() {
   };
 
   const load = useCallback(async () => {
-    const [main, carRes, tourRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings'), supabase.rpc('get_my_tour_bookings')]);
+    const [main, carRes, tourRes, orderRes, billRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings'), supabase.rpc('get_my_tour_bookings'), supabase.rpc('get_my_orders'), supabase.rpc('get_my_bill')]);
     // แยก error ของห้อง/รถ เพื่อไม่ให้ฝั่งหนึ่งพังแล้วอีกฝั่งหายไปด้วย
     const errs = [];
     if (main.error) errs.push(`ห้องพัก: ${main.error.message}`);
     if (carRes.error) errs.push(`รถ: ${carRes.error.message}`);
     if (tourRes.error) errs.push(`ทัวร์: ${tourRes.error.message}`);
+    if (orderRes.error) errs.push(`อาหาร: ${orderRes.error.message}`);
+    if (billRes.error) errs.push(`ค่าใช้จ่าย: ${billRes.error.message}`);
     setLoadErr(errs.join(' | '));
     setData({
       profile: main.data?.profile || null,
       rooms: main.data?.rooms || [],
       cars: carRes.data || [],
       tours: tourRes.data || [],
+      orders: orderRes.data || [],
+      bill: billRes.data || { items: [], total_unpaid: 0, total_paid: 0 },
     });
   }, []);
 
@@ -69,10 +77,10 @@ export default function Profile() {
 
   const cancel = async (kind, id) => {
     setBusy(`${kind}:${id}`); setMsg({ t: '', ok: true });
-    const { error } = await supabase.rpc({ room: 'cancel_my_room_booking', car: 'cancel_my_car_booking', tour: 'cancel_my_tour_booking' }[kind], { p_booking_id: id });
+    const { error } = await supabase.rpc({ room: 'cancel_my_room_booking', car: 'cancel_my_car_booking', tour: 'cancel_my_tour_booking', order: 'cancel_my_order' }[kind], { p_booking_id: id });
     setBusy(''); setAsk(null);
     if (error) return setMsg({ t: error.message, ok: false });
-    setMsg({ t: `ยกเลิกการจอง #${id} เรียบร้อยแล้ว`, ok: true });
+    setMsg({ t: kind === 'order' ? `ยกเลิกออเดอร์อาหาร #${id} เรียบร้อยแล้ว` : `ยกเลิกการจอง #${id} เรียบร้อยแล้ว`, ok: true });
     load();
   };
 
@@ -84,7 +92,7 @@ export default function Profile() {
         <button className="btn danger" onClick={() => cancel(kind, id)} disabled={busy === k}>{busy === k ? '…' : 'ยืนยันยกเลิก'}</button>
       </div>
     );
-    return <button className="btn ghost" onClick={() => setAsk(k)}>ยกเลิกการจอง</button>;
+    return <button className="btn ghost" onClick={() => setAsk(k)}>{kind === 'order' ? 'ยกเลิกออเดอร์' : 'ยกเลิกการจอง'}</button>;
   };
 
   const nav = (
@@ -111,7 +119,27 @@ export default function Profile() {
 
   const rooms = data?.rooms || [], cars = data?.cars || [], tours = data?.tours || [];
   const p = data?.profile;
-  const list = tab === 'rooms' ? rooms : tab === 'cars' ? cars : tours;
+  const orders = data?.orders || [];
+  const bill = data?.bill || { items: [], total_unpaid: 0, total_paid: 0 };
+  const list = { rooms, cars, tours, orders, bill: bill.items }[tab] || [];
+  const EMPTY = { rooms: ['ห้องพัก', '/#suites', 'เลือกห้องพัก'], cars: ['รถ', '/#chauffeur', 'จองรถ'], tours: ['ทัวร์', '/#tours', 'เลือกแพ็กเกจทัวร์'], orders: ['อาหาร', '/menu', 'สั่งอาหาร'], bill: ['ค่าใช้จ่าย', '/', 'กลับหน้าหลัก'] };
+
+  // ---- ค่าใช้จ่าย ----
+  const kOf = (i) => `${i.item_type}:${i.item_id}`;
+  const unpaid = bill.items.filter((i) => !i.paid);
+  const picked = unpaid.filter((i) => sel[kOf(i)]);
+  const pickedTotal = picked.reduce((s, i) => s + Number(i.amount), 0);
+  const byType = Object.keys(TYPE).map((t) => [t, unpaid.filter((i) => i.item_type === t).reduce((s, i) => s + Number(i.amount), 0)]);
+  const pay = async (rows) => {
+    if (!rows.length) return;
+    setBusy('pay'); setMsg({ t: '', ok: true });
+    const { data: r, error } = await supabase.rpc('pay_my_bill', { p_items: rows.map((i) => ({ type: i.item_type, id: i.item_id })), p_method: method });
+    setBusy('');
+    if (error) return setMsg({ t: error.message, ok: false });
+    setSel({});
+    setMsg({ t: `ชำระเงินสำเร็จ ${r.paid_count} รายการ · ${thb(r.total)}`, ok: true });
+    load();
+  };
 
   return (
     <div className="app profile-page">
@@ -138,13 +166,15 @@ export default function Profile() {
           <button className={tab === 'rooms' ? 'on' : ''} onClick={() => setTab('rooms')}>การจองห้องพัก ({rooms.length})</button>
           <button className={tab === 'cars' ? 'on' : ''} onClick={() => setTab('cars')}>การจองรถ ({cars.length})</button>
           <button className={tab === 'tours' ? 'on' : ''} onClick={() => setTab('tours')}>การจองทัวร์ ({tours.length})</button>
+          <button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>สั่งอาหาร ({orders.length})</button>
+          <button className={tab === 'bill' ? 'on' : ''} onClick={() => setTab('bill')}>ค่าใช้จ่าย{unpaid.length ? ` (ค้าง ${unpaid.length})` : ''}</button>
         </div>
 
         {msg.t && <p className={msg.ok ? 'auth-ok' : 'ad-err'}>{msg.t}</p>}
         {loadErr && <p className="ad-err">โหลดข้อมูลไม่สำเร็จ: {loadErr}</p>}
         {data === null && <p className="muted">กำลังโหลดการจอง…</p>}
         {data && !list.length && !loadErr && (
-          <p className="muted">ยังไม่มีการจอง{tab === 'rooms' ? 'ห้องพัก' : tab === 'cars' ? 'รถ' : 'ทัวร์'} — <a href={tab === 'rooms' ? '/#suites' : tab === 'cars' ? '/#chauffeur' : '/#tours'} className="pf-link">{tab === 'rooms' ? 'เลือกห้องพัก' : tab === 'cars' ? 'จองรถ' : 'เลือกแพ็กเกจทัวร์'}</a></p>
+          <p className="muted">ยังไม่มี{EMPTY[tab][0]} — <a href={EMPTY[tab][1]} className="pf-link">{EMPTY[tab][2]}</a></p>
         )}
 
         <div className="pf-list">
@@ -166,11 +196,13 @@ export default function Profile() {
               <div className="pf-top"><h3>{b.car_name} <i>· {b.category}</i></h3><Badge s={b.status} /></div>
               <div className="pf-grid">
                 <div><small>รหัสการจอง</small><p>#{b.booking_id}</p></div>
+                <div><small>วันที่รับรถ</small><p>{dShort(b.start_date)}</p></div>
+                <div><small>วันที่คืนรถ</small><p>{dShort(b.end_date)}</p></div>
                 <div><small>จำนวนวัน</small><p>{b.days} วัน</p></div>
-                <div><small>จองเมื่อ</small><p>{dTime(b.created_at)}</p></div>
+                <div><small>จุดรับรถ</small><p>{b.pickup_location || '-'}</p></div>
                 <div><small>ยอดรวม</small><p className="gold">{thb(b.total)}</p></div>
               </div>
-              <div className="pf-foot"><span />{b.can_cancel && <Cancel kind="car" id={b.booking_id} />}</div>
+              <div className="pf-foot"><span className="muted">จองเมื่อ {dTime(b.created_at)}{b.notes ? ` · ${b.notes}` : ''}{b.paid ? ' · ชำระแล้ว' : ''}</span>{b.can_cancel && <Cancel kind="car" id={b.booking_id} />}</div>
             </article>
           ))}
           {tab === 'tours' && tours.map((b) => (
@@ -186,6 +218,60 @@ export default function Profile() {
               <div className="pf-foot"><span />{b.can_cancel && <Cancel kind="tour" id={b.booking_id} />}</div>
             </article>
           ))}
+          {tab === 'orders' && orders.map((o) => (
+            <article key={o.order_id} className={`pf-item ${o.can_cancel ? '' : 'past'}`}>
+              <div className="pf-top"><h3>ออเดอร์ #{o.order_id} <i>· ห้อง {o.room_number || '-'}</i></h3><Badge s={o.status} /></div>
+              <div className="pf-grid">
+                <div><small>สั่งเมื่อ</small><p>{dTime(o.order_date)}</p></div>
+                {o.preparing_at && <div><small>เริ่มเตรียม</small><p>{dTime(o.preparing_at)}</p></div>}
+                {o.delivered_at && <div><small>เสิร์ฟเมื่อ</small><p>{dTime(o.delivered_at)}</p></div>}
+                {o.cancelled_at && <div><small>ยกเลิกเมื่อ</small><p>{dTime(o.cancelled_at)}</p></div>}
+                {!o.delivered_at && !o.cancelled_at && <div><small>คาดว่าจะได้รับ</small><p>{dTime(o.eta)}</p></div>}
+                <div><small>ยอดรวม</small><p className="gold">{thb(o.total)}</p></div>
+              </div>
+              <p className="muted">{(o.items || []).map((x) => `${x.qty}× ${x.name}`).join(' · ')}</p>
+              <div className="pf-foot"><span className="muted">{o.paid ? 'ชำระแล้ว' : 'ยังไม่ได้ชำระ'}{!o.can_cancel && o.status === 'preparing' ? ' · ครัวเริ่มทำแล้ว ยกเลิกไม่ได้' : ''}</span>{o.can_cancel && <Cancel kind="order" id={o.order_id} />}</div>
+            </article>
+          ))}
+
+          {tab === 'bill' && data && (
+            <>
+              <article className="pf-item">
+                <div className="pf-top"><h3>ยอดค้างชำระทั้งหมด</h3><b className="gold">{thb(bill.total_unpaid)}</b></div>
+                <div className="pf-grid">
+                  {byType.map(([t, v]) => <div key={t}><small>{TYPE[t]}</small><p className={v ? 'gold' : ''}>{thb(v)}</p></div>)}
+                  <div><small>ชำระแล้ว</small><p>{thb(bill.total_paid)}</p></div>
+                </div>
+                {unpaid.length > 0 && (
+                  <div className="pf-foot">
+                    <select value={method} onChange={(e) => setMethod(e.target.value)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                    <span>
+                      <button className="btn ghost" disabled={busy === 'pay'} onClick={() => pay(picked)}>{picked.length ? `ชำระที่เลือก (${thb(pickedTotal)})` : 'ชำระที่เลือก'}</button>{' '}
+                      <button className="btn fill" disabled={busy === 'pay'} onClick={() => pay(unpaid)}>{busy === 'pay' ? '…' : `ชำระทั้งหมด (${thb(bill.total_unpaid)})`}</button>
+                    </span>
+                  </div>
+                )}
+              </article>
+              {bill.items.map((i) => (
+                <article key={kOf(i)} className={`pf-item ${i.paid ? 'past' : ''}`}>
+                  <div className="pf-top">
+                    <h3>
+                      {!i.paid && <input type="checkbox" checked={!!sel[kOf(i)]} onChange={(e) => setSel((s) => ({ ...s, [kOf(i)]: e.target.checked }))} />}{' '}
+                      {TYPE[i.item_type]} <i>· {i.label}</i>
+                    </h3>
+                    <span className={`badge ${i.paid ? 'done' : 'wait'}`}>{i.paid ? 'ชำระแล้ว' : 'รอชำระ'}</span>
+                  </div>
+                  <div className="pf-grid">
+                    <div><small>รายการ</small><p>#{i.item_id}</p></div>
+                    <div><small>รายละเอียด</small><p>{i.detail || '-'}</p></div>
+                    <div><small>{i.paid ? 'ชำระเมื่อ' : 'วันที่'}</small><p>{dTime(i.paid ? i.paid_at : i.item_date)}</p></div>
+                    {i.paid && <div><small>วิธีชำระ</small><p>{METHODS[i.method] || i.method}</p></div>}
+                    <div><small>ยอด</small><p className="gold">{thb(i.amount)}</p></div>
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
         </div>
       </main>
     </div>

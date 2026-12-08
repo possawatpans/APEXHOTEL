@@ -97,21 +97,25 @@ function Chauffeur({ session, onAuth, onDone }) {
   const [carsErr, setCarsErr] = useState('');
   const [car, setCar] = useState(null);
   const [days, setDays] = useState(1);
+  const [start, setStart] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  const [pickup, setPickup] = useState('');
+  const [notes, setNotes] = useState('');
   const [cat, setCat] = useState('all');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const n = Math.max(1, Math.floor(+days || 0));
 
-  // โหลดรถจากตาราง cars (แสดงเฉพาะคันที่ status = available)
-  const loadCars = () => supabase.from('cars').select('*').eq('status', 'available').order('car_id')
+  // โหลดเฉพาะรถที่ว่างในช่วงวันที่เลือก (ฟังก์ชัน get_available_cars)
+  const loadCars = () => (start ? supabase.rpc('get_available_cars', { p_start: start, p_days: n }) : Promise.resolve({ data: [] }))
     .then(({ data, error }) => {
       if (error) { setCarsErr(error.message); return; }
       setCarsErr('');
       setCars(data || []);
       setCar((cur) => (data || []).find((c) => c.car_id === cur?.car_id) || (data || [])[0] || null);
     });
-  useEffect(() => { loadCars(); }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadCars(); }, [start, n]);
 
-  const n = Math.max(1, Math.floor(+days || 0));
   const total = car ? Number(car.price_per_day) * n : 0;
   const cats = [...new Set(cars.map((c) => c.category).filter(Boolean))];
   const list = cat === 'all' ? cars : cars.filter((c) => c.category === cat);
@@ -121,10 +125,10 @@ function Chauffeur({ session, onAuth, onDone }) {
     if (!session) return onAuth();
     if (!car) return;
     setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('book_car', { p_car_id: car.car_id, p_days: n });
+    const { data, error } = await supabase.rpc('book_car', { p_car_id: car.car_id, p_days: n, p_start_date: start, p_pickup: pickup, p_notes: notes });
     setBusy(false);
     if (error) return setErr(error.message);
-    onDone(`จองรถสำเร็จ #${data.booking_id} — ${car.car_name}, ${n} วัน · ${thb(data.total ?? total)}`);
+    onDone(`จองรถสำเร็จ #${data.booking_id} — ${car.car_name}, รับรถ ${start}, ${n} วัน · ${thb(data.total ?? total)}`);
     loadCars();
   };
   return (
@@ -139,7 +143,7 @@ function Chauffeur({ session, onAuth, onDone }) {
       <div className="fleet-wrap">
         <div className="fleet rv">
           {carsErr && <p className="ad-err">โหลดข้อมูลรถไม่สำเร็จ: {carsErr}</p>}
-          {!carsErr && cars.length === 0 && <p className="muted">ขณะนี้ไม่มีรถว่างให้จอง</p>}
+          {!carsErr && cars.length === 0 && <p className="muted">ไม่มีรถว่างในช่วงวันที่เลือก ลองเปลี่ยนวันที่หรือจำนวนวัน</p>}
           {list.map((c) => (
             <button type="button" key={c.car_id} className={`veh ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
               <CarMedia car={c} className="veh-pic" />
@@ -168,6 +172,7 @@ function Chauffeur({ session, onAuth, onDone }) {
             </>
           ) : <p className="muted res-body">เลือกรถที่ต้องการจากรายการ</p>}
           <div className="res-body">
+            <label className="fld"><span>วันที่รับรถ</span><input type="date" required value={start} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setStart(e.target.value)} /></label>
             <div className="stepper">
               <span>จำนวนวันที่เช่า</span>
               <div>
@@ -176,6 +181,8 @@ function Chauffeur({ session, onAuth, onDone }) {
                 <button type="button" onClick={() => step(1)} aria-label="เพิ่มจำนวนวัน">+</button>
               </div>
             </div>
+            <label className="fld"><span>จุดรับรถ</span><input placeholder="เช่น ล็อบบี้โรงแรม, สนามบิน" value={pickup} onChange={(e) => setPickup(e.target.value)} /></label>
+            <label className="fld"><span>หมายเหตุ (ถ้ามี)</span><input placeholder="เช่น ขอเบาะเด็ก" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
             <div className="sum"><span>{car ? `${car.car_name} × ${n} วัน` : 'เลือกรถ'}</span><b>{thb(total)}</b></div>
             {err && <p className="ad-err">{err}</p>}
             <button className="btn fill" disabled={busy || !car}>{busy ? '…' : session ? 'จองรถ' : 'เข้าสู่ระบบเพื่อจองรถ'}</button>
