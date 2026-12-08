@@ -98,6 +98,7 @@ function Chauffeur({ session, onAuth, onDone }) {
   const [car, setCar] = useState(null);
   const [days, setDays] = useState(1);
   const [start, setStart] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  const [busyIds, setBusyIds] = useState(() => new Set());
   const [pickup, setPickup] = useState('');
   const [notes, setNotes] = useState('');
   const [cat, setCat] = useState('all');
@@ -105,14 +106,19 @@ function Chauffeur({ session, onAuth, onDone }) {
   const [busy, setBusy] = useState(false);
   const n = Math.max(1, Math.floor(+days || 0));
 
-  // โหลดเฉพาะรถที่ว่างในช่วงวันที่เลือก (ฟังก์ชัน get_available_cars)
-  const loadCars = () => (start ? supabase.rpc('get_available_cars', { p_start: start, p_days: n }) : Promise.resolve({ data: [] }))
-    .then(({ data, error }) => {
-      if (error) { setCarsErr(error.message); return; }
-      setCarsErr('');
-      setCars(data || []);
-      setCar((cur) => (data || []).find((c) => c.car_id === cur?.car_id) || (data || [])[0] || null);
-    });
+  // โหลดรถทุกคัน + รายการรถที่ไม่ว่างในช่วงวันที่เลือก (รถที่ไม่ว่างยังแสดงอยู่ แต่เลือกไม่ได้)
+  const loadCars = async () => {
+    const [all, busy] = await Promise.all([
+      supabase.from('cars').select('*').in('status', ['available', 'booked']).order('car_id'),
+      supabase.rpc('get_busy_car_ids', { p_start: start, p_days: n }),
+    ]);
+    const e = all.error || busy.error;
+    if (e) { setCarsErr(e.message); return; }
+    const ids = new Set((busy.data || []).map(Number));
+    setCarsErr(''); setBusyIds(ids); setCars(all.data || []);
+    const free = (all.data || []).filter((c) => !ids.has(Number(c.car_id)));
+    setCar((cur) => free.find((c) => c.car_id === cur?.car_id) || free[0] || null);
+  };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadCars(); }, [start, n]);
 
@@ -143,15 +149,15 @@ function Chauffeur({ session, onAuth, onDone }) {
       <div className="fleet-wrap">
         <div className="fleet rv">
           {carsErr && <p className="ad-err">โหลดข้อมูลรถไม่สำเร็จ: {carsErr}</p>}
-          {!carsErr && cars.length === 0 && <p className="muted">ไม่มีรถว่างในช่วงวันที่เลือก ลองเปลี่ยนวันที่หรือจำนวนวัน</p>}
+          {!carsErr && cars.length === 0 && <p className="muted">ยังไม่มีรถในระบบ</p>}
           {list.map((c) => (
-            <button type="button" key={c.car_id} className={`veh ${car?.car_id === c.car_id ? 'on' : ''}`} onClick={() => setCar(c)}>
+            <button type="button" key={c.car_id} className={`veh ${car?.car_id === c.car_id ? 'on' : ''}`} disabled={busyIds.has(Number(c.car_id))} style={busyIds.has(Number(c.car_id)) ? { opacity: 0.4, cursor: 'not-allowed' } : undefined} onClick={() => setCar(c)}>
               <CarMedia car={c} className="veh-pic" />
               {c.category && <span className="veh-cat">{c.category}</span>}
               <em className="veh-tick">✓</em>
               <div className="veh-tx">
                 <h3>{c.car_name}</h3>
-                <p>{c.capacity} ที่นั่ง</p>
+                <p>{c.capacity} ที่นั่ง{busyIds.has(Number(c.car_id)) ? ' · ไม่ว่างในช่วงวันที่เลือก' : ''}</p>
                 <b>{thb(c.price_per_day)}<i>/ วัน</i></b>
               </div>
             </button>
