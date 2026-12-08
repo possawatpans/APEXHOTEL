@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useAuth, AuthForm, Avatar } from './Auth';
 import { useAccess } from './access';
+import ReviewModal, { Stars } from './Review';
 import './App.css';
 import './Profile.css';
 
@@ -15,6 +16,16 @@ const STATUS = {
 };
 const TYPE = { room: 'ค่าห้องพัก', car: 'ค่าเช่ารถ', tour: 'ค่าทัวร์', food: 'ค่าอาหาร' };
 const METHODS = { credit_card: 'บัตรเครดิต', bank_transfer: 'โอนเงิน', cash: 'เงินสด (ชำระที่เคาน์เตอร์)' };
+// หาการจองห้องที่ "ชำระครบทุกรายการแล้ว" และยังไม่เคยรีวิว (ใช้การจองล่าสุด)
+const pickReviewable = (d) => {
+  const items = d?.bill?.items || [];
+  if (!items.length || items.some((i) => !i.paid)) return null;
+  const done = new Set((d.reviews || []).map((r) => String(r.booking_id)));
+  const paidRoom = new Set(items.filter((i) => i.item_type === 'room').map((i) => String(i.item_id)));
+  const ok = (d.rooms || []).filter((r) => !['cancelled', 'canceled'].includes(String(r.status || '').toLowerCase())
+    && paidRoom.has(String(r.booking_id)) && !done.has(String(r.booking_id)));
+  return ok.sort((a, b) => Number(b.booking_id) - Number(a.booking_id))[0] || null;
+};
 const Badge = ({ s }) => { const [t, c] = STATUS[String(s || '').toLowerCase()] || [s || '-', 'wait']; return <span className={`badge ${c}`}>{t}</span>; };
 
 export default function Profile() {
@@ -30,6 +41,7 @@ export default function Profile() {
   const [upBusy, setUpBusy] = useState(false);
   const [sel, setSel] = useState({});          // รายการที่ติ๊กเลือกชำระ `${type}:${id}`
   const [method, setMethod] = useState('credit_card');
+  const [reviewFor, setReviewFor] = useState(null); // การจองที่กำลังเปิดหน้าต่างรีวิว
 
   // ย่อรูปเป็น 256×256 (ครอปกลาง) แล้วอัปโหลดเข้า Storage bucket 'avatars' → เก็บ URL ไว้ใน user_metadata
   const onPick = async (e) => {
@@ -55,7 +67,7 @@ export default function Profile() {
   };
 
   const load = useCallback(async () => {
-    const [main, carRes, tourRes, orderRes, billRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings'), supabase.rpc('get_my_tour_bookings'), supabase.rpc('get_my_orders'), supabase.rpc('get_my_bill')]);
+    const [main, carRes, tourRes, orderRes, billRes, revRes] = await Promise.all([supabase.rpc('get_my_bookings'), supabase.rpc('get_my_car_bookings'), supabase.rpc('get_my_tour_bookings'), supabase.rpc('get_my_orders'), supabase.rpc('get_my_bill'), supabase.rpc('get_my_reviews')]);
     // แยก error ของห้อง/รถ เพื่อไม่ให้ฝั่งหนึ่งพังแล้วอีกฝั่งหายไปด้วย
     const errs = [];
     if (main.error) errs.push(`ห้องพัก: ${main.error.message}`);
@@ -64,14 +76,18 @@ export default function Profile() {
     if (orderRes.error) errs.push(`อาหาร: ${orderRes.error.message}`);
     if (billRes.error) errs.push(`ค่าใช้จ่าย: ${billRes.error.message}`);
     setLoadErr(errs.join(' | '));
-    setData({
+    // รีวิวไม่นับเป็น error หลัก: ถ้ายังไม่ได้รัน reviews.sql หน้าโปรไฟล์ต้องยังใช้งานได้ตามปกติ
+    const next = {
       profile: main.data?.profile || null,
       rooms: main.data?.rooms || [],
       cars: carRes.data || [],
       tours: tourRes.data || [],
       orders: orderRes.data || [],
       bill: billRes.data || { items: [], total_unpaid: 0, total_paid: 0 },
-    });
+      reviews: Array.isArray(revRes.data) ? revRes.data : [],
+    };
+    setData(next);
+    return next;
   }, []);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -123,6 +139,8 @@ export default function Profile() {
   const p = data?.profile;
   const orders = data?.orders || [];
   const bill = data?.bill || { items: [], total_unpaid: 0, total_paid: 0 };
+  const reviews = data?.reviews || [];
+  const canReview = data ? pickReviewable(data) : null;
   const list = { rooms, cars, tours, orders, bill: bill.items }[tab] || [];
   const EMPTY = { rooms: ['ห้องพัก', '/#suites', 'เลือกห้องพัก'], cars: ['รถ', '/#chauffeur', 'จองรถ'], tours: ['ทัวร์', '/#tours', 'เลือกแพ็กเกจทัวร์'], orders: ['อาหาร', '/menu', 'สั่งอาหาร'], bill: ['ค่าใช้จ่าย', '/', 'กลับหน้าหลัก'] };
 
@@ -140,7 +158,10 @@ export default function Profile() {
     if (error) return setMsg({ t: error.message, ok: false });
     setSel({});
     setMsg({ t: `ชำระเงินสำเร็จ ${r.paid_count} รายการ · ${thb(r.total)}`, ok: true });
-    load();
+    const fresh = await load();
+    // ชำระครั้งสุดท้ายแล้ว (ไม่มียอดค้าง) → เปิดหน้าต่างรีวิวให้อัตโนมัติ
+    const target = pickReviewable(fresh);
+    if (target) setReviewFor(target);
   };
 
   return (
@@ -254,6 +275,22 @@ export default function Profile() {
                   </div>
                 )}
               </article>
+              {canReview && (
+                <article className="pf-item">
+                  <div className="pf-top"><h3>ขอบคุณที่ใช้บริการ <i>· ชำระครบทุกรายการแล้ว</i></h3></div>
+                  <div className="pf-foot">
+                    <span className="muted">รบกวนแบ่งปันประสบการณ์การเข้าพัก {canReview.room_type} ห้อง {canReview.room_number} ให้เราทราบนะครับ</span>
+                    <button className="btn fill" onClick={() => setReviewFor(canReview)}>เขียนรีวิว</button>
+                  </div>
+                </article>
+              )}
+              {reviews.map((r) => (
+                <article key={`rv${r.booking_id}`} className="pf-item past">
+                  <div className="pf-top"><h3>รีวิวของฉัน <i>· การจอง #{r.booking_id}</i></h3><Stars n={r.rating} /></div>
+                  {r.comment && <p className="rv-review">{r.comment}</p>}
+                  <div className="pf-foot"><span className="muted">รีวิวเมื่อ {dTime(r.created_at)}</span></div>
+                </article>
+              ))}
               {bill.items.map((i) => (
                 <article key={kOf(i)} className={`pf-item ${i.paid ? 'past' : ''}`}>
                   <div className="pf-top">
@@ -276,6 +313,13 @@ export default function Profile() {
           )}
         </div>
       </main>
+      {reviewFor && (
+        <ReviewModal
+          booking={reviewFor}
+          onClose={() => setReviewFor(null)}
+          onDone={(m) => { setReviewFor(null); setMsg({ t: m, ok: true }); setTab('bill'); load(); }}
+        />
+      )}
     </div>
   );
 }

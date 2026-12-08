@@ -1,0 +1,11 @@
+.rv-title{font-family:var(--serif);font-weight:400;font-size:2rem}
+.rv-stars{display:flex;align-items:center;gap:.25rem}
+.rv-stars button,.rv-stars i{font-size:2.2rem;line-height:1;color:var(--mute);font-style:normal;transition:.2s}
+.rv-stars button:hover{transform:scale(1.12)}
+.rv-stars button.on,.rv-stars i.on{color:var(--gold2)}
+.rv-stars.ro i{font-size:1.1rem}
+.rv-label{margin-left:.8rem;font-size:.9rem;color:var(--gold)}
+.rv-count{align-self:flex-end;margin-top:-.8rem;color:var(--mute);letter-spacing:.05em}
+.fld textarea{background:transparent;border:1px solid var(--line);color:inherit;padding:.8rem 1rem;font:inherit;resize:vertical}
+.fld textarea:focus{outline:none;border-color:var(--gold)}
+.rv-review{white-space:pre-wrap;word-break:break-word}
